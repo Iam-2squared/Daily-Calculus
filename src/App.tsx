@@ -20,11 +20,18 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import type { AnswerResult, Problem, Stats, User } from "../shared/types";
+import type {
+  AnswerResult,
+  Problem,
+  ScoringStatus,
+  Stats,
+  User,
+} from "../shared/types";
 import { DAILY_CATEGORIES, LEVELS } from "../shared/types";
 import { api, EMPTY_STATS } from "./api";
 import { MathText } from "./components/Math";
 import { ChallengeView } from "./components/ChallengeView";
+import { ScoringNotice } from "./components/ScoringNotice";
 import { pointColor } from "./activityColors";
 import { formatPointIncome } from "../shared/currency";
 import {
@@ -36,12 +43,7 @@ import {
 } from "./components/Views";
 
 type Page =
-  | "today"
-  | "knowledge"
-  | "challenge"
-  | "ranking"
-  | "archive"
-  | "account";
+  "today" | "knowledge" | "challenge" | "ranking" | "archive" | "account";
 const NAV = [
   { id: "today", label: "今日の学習", icon: BookOpen },
   { id: "knowledge", label: "微積の基本知識", icon: Leaf },
@@ -75,6 +77,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [date, setDate] = useState(jstToday());
+  const awardDay = useRef(date);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
@@ -130,7 +133,9 @@ export default function App() {
         api.problems(),
         api.stats(),
       ]);
+      if (version !== statsVersion.current) return;
       setProblems(daily.problems);
+      awardDay.current = daily.date;
       setDate(daily.date);
       if (version === statsVersion.current) setStats(currentStats);
     } catch (e) {
@@ -190,8 +195,59 @@ export default function App() {
     setStats(EMPTY_STATS);
     setActiveProblem(null);
     setAccountAction(null);
-    setToast("アカウントと学習記録を削除しました。連携済みの轟はKGS11thに残ります。");
+    setToast(
+      "アカウントと学習記録を削除しました。連携済みの轟はKGS11thに残ります。",
+    );
   }
+  const answerVersion = statsVersion.current;
+  const answerDay = date;
+  function recordAnswer(problem: Problem, result: AnswerResult) {
+    if (
+      answerVersion !== statsVersion.current ||
+      answerDay !== awardDay.current ||
+      answerDay !== jstToday()
+    )
+      return;
+    const id = problem.rewardId ?? problem.id;
+    const contentId = problem.contentId ?? id;
+    const update = (
+      ids: string[] | undefined,
+      included: boolean | undefined,
+    ) => {
+      if (included === undefined) return ids;
+      const next = new Set(ids ?? []);
+      if (included) next.add(id);
+      else next.delete(id);
+      return [...next];
+    };
+    setStats((current) =>
+      answerVersion !== statsVersion.current ||
+      answerDay !== awardDay.current ||
+      answerDay !== jstToday()
+        ? current
+        : {
+            ...current,
+            scoring: result.scoring ?? current.scoring,
+            attemptedTodayContentIds: result.awardAttemptedToday
+              ? [
+                  ...new Set([
+                    ...(current.attemptedTodayContentIds ?? []),
+                    contentId,
+                  ]),
+                ]
+              : current.attemptedTodayContentIds,
+            wrongTodayIds: update(
+              current.wrongTodayIds,
+              result.awardWrongDayBlocked,
+            ),
+            pendingAwardIds: update(
+              current.pendingAwardIds,
+              result.awardPending,
+            ),
+          },
+    );
+  }
+  const closeProblem = useCallback(() => setActiveProblem(null), []);
   const nav = NAV.find((n) => n.id === page) || NAV[0];
   return (
     <div className="app-shell">
@@ -301,6 +357,12 @@ export default function App() {
           </div>
         </header>
         <main className="main-content">
+          {page !== "today" && page !== "challenge" && (
+            <ScoringNotice
+              paused={stats.scoringPaused}
+              frozenAt={stats.scoringFrozenAt}
+            />
+          )}
           {page === "today" && (
             <Dashboard
               {...{ stats, problems, date, loading, error }}
@@ -313,12 +375,23 @@ export default function App() {
           {page === "challenge" && (
             <ChallengeView
               user={user}
+              scoringStatus={stats.scoring}
+              scoringPaused={stats.scoringPaused}
+              scoringFrozenAt={stats.scoringFrozenAt}
+              wrongTodayIds={stats.wrongTodayIds}
+              attemptedTodayContentIds={stats.attemptedTodayContentIds}
+              pendingAwardIds={stats.pendingAwardIds}
+              onAnswerAccepted={recordAnswer}
               onComplete={refreshStats}
               onAccount={() => setAuthOpen(true)}
             />
           )}
           {page === "ranking" && (
-            <RankingView user={user} onAccount={() => setAuthOpen(true)} />
+            <RankingView
+              user={user}
+              onAccount={() => setAuthOpen(true)}
+              scoringPaused={stats.scoringPaused}
+            />
           )}
           {page === "archive" && (
             <ArchiveView stats={stats} onSolve={setActiveProblem} />
@@ -391,10 +464,25 @@ export default function App() {
       )}
       {activeProblem && (
         <ProblemModal
+          key={`${date}:${user?.id ?? "guest"}:${activeProblem.id}`}
           problem={activeProblem}
           user={user}
-          isSolved={stats.solvedIds.includes(activeProblem.id)}
-          onClose={() => setActiveProblem(null)}
+          isSolved={stats.solvedIds.includes(
+            activeProblem.rewardId ?? activeProblem.id,
+          )}
+          scoringStatus={stats.scoring}
+          scoringPaused={stats.scoringPaused}
+          scoringFrozenAt={stats.scoringFrozenAt}
+          wrongToday={stats.wrongTodayIds?.includes(
+            activeProblem.rewardId ?? activeProblem.id,
+          )}
+          attemptedToday={stats.attemptedTodayContentIds?.includes(
+            activeProblem.contentId ??
+              activeProblem.rewardId ??
+              activeProblem.id,
+          )}
+          onAnswerAccepted={recordAnswer}
+          onClose={closeProblem}
           onComplete={refreshStats}
           onAccount={() => {
             setActiveProblem(null);
@@ -435,7 +523,7 @@ function Dashboard({
   const todayPoints = todayActivity?.points ?? 0;
   const tier = pointColor(todayPoints);
   const complete = problems.filter((p) =>
-    stats.solvedIds.includes(p.id),
+    stats.solvedIds.includes(p.rewardId ?? p.id),
   ).length;
   return (
     <div className="dashboard">
@@ -492,6 +580,11 @@ function Dashboard({
           </div>
         </div>
       </div>
+      <ScoringNotice
+        status={stats.scoring}
+        paused={stats.scoringPaused}
+        frozenAt={stats.scoringFrozenAt}
+      />
       <section className="daily-section">
         <div className="section-heading">
           <div className="section-title">
@@ -515,7 +608,13 @@ function Dashboard({
           <div className="problem-grid">
             {problems.map((p) => {
               const meta = LEVELS[p.level];
-              const done = stats.solvedIds.includes(p.id);
+              const done = stats.solvedIds.includes(p.rewardId ?? p.id);
+              const wrongToday = stats.wrongTodayIds?.includes(
+                p.rewardId ?? p.id,
+              );
+              const attemptedToday = stats.attemptedTodayContentIds?.includes(
+                p.contentId ?? p.rewardId ?? p.id,
+              );
               return (
                 <button
                   className={`problem-card ${p.level} ${done ? "solved" : ""}`}
@@ -533,8 +632,18 @@ function Dashboard({
                       <span>難易度：{meta.name}</span>
                     </span>
                     <span className="points-badge">
-                      +{formatPointIncome(meta.points)}
-                      <span> 轟</span>
+                      {stats.scoringPaused ? (
+                        "加点停止中"
+                      ) : wrongToday ? (
+                        "今日は加点なし"
+                      ) : attemptedToday ? (
+                        "本日回答済み"
+                      ) : (
+                        <>
+                          +{formatPointIncome(meta.points)}
+                          <span> 轟</span>
+                        </>
+                      )}
                     </span>
                   </div>
                   <div className="problem-formula">
@@ -570,6 +679,9 @@ function Dashboard({
         <div className="daily-caption">
           <span>今日の正解 {complete} / 3 問</span>
         </div>
+        <p className="daily-award-rule">
+          同じ内容の問題は、日本時間の1日につき最初の回答だけが加点判定の対象です。最初に間違えた問題は、その日は加点されません。
+        </p>
       </section>
       <div className="practice-entry surface">
         <div>
@@ -886,6 +998,12 @@ function ProblemModal({
   problem: p,
   user,
   isSolved,
+  scoringStatus,
+  scoringPaused,
+  scoringFrozenAt,
+  wrongToday = false,
+  attemptedToday = false,
+  onAnswerAccepted,
   onClose,
   onComplete,
   onAccount,
@@ -893,6 +1011,13 @@ function ProblemModal({
   problem: Problem;
   user: User | null;
   isSolved: boolean;
+  scoringStatus?: ScoringStatus;
+  scoringPaused?: boolean;
+  scoringFrozenAt?: string | null;
+  wrongToday?: boolean;
+  attemptedToday?: boolean;
+  awardPending?: boolean;
+  onAnswerAccepted: (problem: Problem, result: AnswerResult) => void;
   onClose: () => void;
   onComplete: () => Promise<void>;
   onAccount: () => void;
@@ -902,20 +1027,53 @@ function ProblemModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [hint, setHint] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [refreshBusy, setRefreshBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const ref = useDialog(onClose);
   const level = LEVELS[p.level];
+  const paused = Boolean(scoringPaused || result?.awardPaused);
+  const frozenAt = scoringFrozenAt ?? result?.scoringFrozenAt;
+  const wrongDayBlocked = result?.awardWrongDayBlocked ?? wrongToday;
+  const currentAttemptedToday = result?.awardAttemptedToday ?? attemptedToday;
+  async function refresh() {
+    if (!user || refreshBusy) return;
+    setRefreshBusy(true);
+    try {
+      await onComplete();
+      if (mounted.current) setRefreshFailed(false);
+    } catch {
+      if (mounted.current) setRefreshFailed(true);
+    } finally {
+      if (mounted.current) setRefreshBusy(false);
+    }
+  }
   async function answer() {
     if (choice === null || busy) return;
     setBusy(true);
     setError("");
     try {
       const answer = await api.answer(p.id, choice);
-      setResult(answer);
-      if (user && answer.correct) await onComplete();
+      if (mounted.current) setResult(answer);
+      if (user) {
+        onAnswerAccepted(p, answer);
+        try {
+          await onComplete();
+        } catch {
+          if (mounted.current) setRefreshFailed(true);
+        }
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "送信できませんでした。");
+      if (mounted.current)
+        setError(e instanceof Error ? e.message : "送信できませんでした。");
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   return (
@@ -955,13 +1113,32 @@ function ProblemModal({
               <Clock3 size={13} />
               {p.estimatedMinutes} 分
             </span>
-            <span className="solver-points">+{formatPointIncome(level.points)} 轟</span>
+            <span className="solver-points">
+              {paused
+                ? "加点停止中"
+                : result?.awardUnavailable
+                  ? "加点対象外"
+                  : wrongDayBlocked
+                    ? "今日は加点なし"
+                    : currentAttemptedToday || result?.awardDuplicate
+                      ? "本日回答済み"
+                      : `+${formatPointIncome(level.points)} 轟`}
+            </span>
           </div>
           <h2 id="problem-title">{p.title}</h2>
           <p className="solver-prompt">{p.prompt}</p>
           <div className="solver-formula">
             <MathText display>{p.formula}</MathText>
           </div>
+          {!result && (
+            <ScoringNotice
+              status={scoringStatus}
+              paused={paused}
+              frozenAt={frozenAt}
+              wrongDayBlocked={wrongDayBlocked}
+              awardDuplicate={currentAttemptedToday && !wrongDayBlocked}
+            />
+          )}
           <div
             className="answer-choices"
             role="group"
@@ -971,7 +1148,7 @@ function ProblemModal({
               <button
                 key={i}
                 onClick={() => !result && setChoice(i)}
-                disabled={!!result}
+                disabled={!!result || busy}
                 aria-pressed={choice === i}
                 className={`answer-choice ${choice === i ? "chosen" : ""} ${result && i === result.correctIndex ? "correct-choice" : ""} ${result && !result.correct && choice === i ? "wrong-choice" : ""}`}
               >
@@ -1019,11 +1196,17 @@ function ProblemModal({
                 )}
               </button>
               <p className="solver-footnote">
-                {isSolved
-                  ? "この問題は正解済みです。復習しても重複加点されません。"
-                  : user
-                    ? "正解すると轟が記録されます。"
-                    : "お試しで解けます。学習記録の保存にはログインが必要です。"}
+                {user
+                  ? paused
+                    ? "現在は加点を停止しています。正解の学習記録は残ります。"
+                    : wrongDayBlocked
+                      ? "この問題は今日は加点されません。正解の学習記録は残ります。"
+                      : currentAttemptedToday
+                        ? "この問題は今日すでに回答しています。加点判定は最初の回答のみです。"
+                        : isSolved
+                          ? "学習記録では正解済みですが、今日の最初の回答は通常の加点条件で判定されます。"
+                          : "加点条件を満たして正解すると轟が記録されます。"
+                  : "お試しで解けます。学習記録の保存にはログインが必要です。"}
               </p>
             </>
           )}
@@ -1048,6 +1231,17 @@ function ProblemModal({
                   正解は {String.fromCharCode(65 + result.correctIndex)} です。
                 </p>
               )}
+              <ScoringNotice
+                status={result.scoring ?? scoringStatus}
+                awardBlocked={result.correct && result.awardBlocked}
+                paused={paused}
+                frozenAt={frozenAt}
+                awardPaused={result.correct && paused}
+                wrongDayBlocked={wrongDayBlocked}
+                answerCorrect={result.correct}
+                awardDuplicate={result.awardDuplicate}
+                awardUnavailable={result.awardUnavailable}
+              />
               <div className="explanation">
                 <span className="eyebrow">解説</span>
                 {result.explanation.map((line, i) => (
@@ -1070,8 +1264,19 @@ function ProblemModal({
               </div>
               {result.alreadySolved && (
                 <p className="solver-footnote">
-                  記録済みの問題のため、今回の加点はありません。
+                  学習記録では正解済みの問題です。
                 </p>
+              )}
+              {refreshFailed && (
+                <div className="challenge-refresh-note" role="status">
+                  <p>
+                    回答結果は保存されています。学習記録の表示を更新できませんでした。
+                  </p>
+                  <button onClick={() => void refresh()} disabled={refreshBusy}>
+                    {refreshBusy && <LoaderCircle size={15} className="spin" />}
+                    記録を再読み込み
+                  </button>
+                </div>
               )}
               {!user ? (
                 <button

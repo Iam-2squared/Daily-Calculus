@@ -37,6 +37,9 @@ export const LEVELS: Record<
 };
 export interface Problem {
   id: string;
+  contentId?: string;
+  // Choice revisions share the original completion receipt and award identity.
+  rewardId?: string;
   date: string;
   level: Level;
   subject?: ProblemSubject;
@@ -61,6 +64,21 @@ export interface AnswerResult {
   explanationFormulas: string[];
   pointsEarned: number;
   alreadySolved: boolean;
+  scoring?: ScoringStatus;
+  awardBlocked?: boolean;
+  awardPaused?: boolean;
+  awardWrongDayBlocked?: boolean;
+  awardPending?: boolean;
+  awardDuplicate?: boolean;
+  awardUnavailable?: boolean;
+  awardAttemptedToday?: boolean;
+  scoringFrozenAt?: string | null;
+}
+export interface ScoringStatus {
+  mistakes: number;
+  correctStreak: number;
+  requiredCorrectStreak: 3;
+  locked: boolean;
 }
 export interface User {
   id: number;
@@ -80,6 +98,12 @@ export interface Stats {
   activity: Activity[];
   solvedIds: string[];
   levelCounts: Record<Level, number>;
+  scoring?: ScoringStatus;
+  scoringPaused?: boolean;
+  scoringFrozenAt?: string | null;
+  wrongTodayIds?: string[];
+  pendingAwardIds?: string[];
+  attemptedTodayContentIds?: string[];
 }
 export interface RankingEntry {
   rank: number;

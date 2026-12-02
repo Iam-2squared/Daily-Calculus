@@ -1,4 +1,4 @@
-import { publicUser, limitKey, withStreak, validLifetimeIds, MAX_SOURCE_POINTS, type Store, type UserRow, type NewUser, type SolveInput, type SolveRecord, type LifetimeTotal } from "./store-core.js";
+import { limitKey, withStreak, validLifetimeIds, MAX_SOURCE_POINTS, type Store, type UserRow, type NewUser, type SolveInput, type SolveRecord, type ScoringControl, type LifetimeTotal } from "./store-core.js";
 import type { Stats, User, Leaderboard } from "../shared/types.js";
 export * from "./store-core.js";
 export interface CloudConfig {
@@ -84,25 +84,47 @@ export class SupabaseStore implements Store {
   recordSolve(input: SolveInput) {
     return this.rpc<SolveRecord>("solve_record", { ...input });
   }
+  scoringControl() {
+    return this.rpc<ScoringControl>("scoring_control", {});
+  }
   async lifetimeTotals(userIds: number[]): Promise<LifetimeTotal[]> {
-    if (!validLifetimeIds(userIds)) throw new Error("Invalid lifetime source IDs.");
-    const response = await this.request(this.endpoint.replace(/dc_store$/, "dc_lifetime_totals"), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json", Accept: "application/json",
-        apikey: this.config.publishableKey,
+    if (!validLifetimeIds(userIds))
+      throw new Error("Invalid lifetime source IDs.");
+    const response = await this.request(
+      this.endpoint.replace(/dc_store$/, "dc_lifetime_totals"),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          apikey: this.config.publishableKey,
+        },
+        body: JSON.stringify({
+          p_key: this.config.storeKey,
+          p_user_ids: userIds,
+        }),
+        signal: AbortSignal.timeout(8_000),
       },
-      body: JSON.stringify({ p_key: this.config.storeKey, p_user_ids: userIds }),
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) throw new Error(`Cloud lifetime request failed (${response.status}).`);
+    );
+    if (!response.ok)
+      throw new Error(`Cloud lifetime request failed (${response.status}).`);
     const result: unknown = await response.json();
-    if (!Array.isArray(result) || result.length !== userIds.length ||
-      result.some((item, index) => !item || typeof item !== "object" ||
-        item.userId !== userIds[index] || !Number.isInteger(item.totalPoints) ||
-        item.totalPoints < 0 || item.totalPoints > MAX_SOURCE_POINTS ||
-        typeof item.known !== "boolean" || typeof item.deleted !== "boolean" ||
-        (!item.known && (item.totalPoints !== 0 || !item.deleted)))) {
+    if (
+      !Array.isArray(result) ||
+      result.length !== userIds.length ||
+      result.some(
+        (item, index) =>
+          !item ||
+          typeof item !== "object" ||
+          item.userId !== userIds[index] ||
+          !Number.isInteger(item.totalPoints) ||
+          item.totalPoints < 0 ||
+          item.totalPoints > MAX_SOURCE_POINTS ||
+          typeof item.known !== "boolean" ||
+          typeof item.deleted !== "boolean" ||
+          (!item.known && (item.totalPoints !== 0 || !item.deleted)),
+      )
+    ) {
       throw new Error("Invalid cloud lifetime response.");
     }
     return result as LifetimeTotal[];
@@ -118,9 +140,8 @@ export class SupabaseStore implements Store {
   }
 }
 
-
 export function configuredCloudStore(): Store {
-  const url=process.env.SUPABASE_URL, publishableKey=process.env.SUPABASE_PUBLISHABLE_KEY, storeKey=process.env.CALCULUS_STORE_KEY;
-  if(!url||!publishableKey||!storeKey)throw new Error("Cloud storage configuration is required.");
-  return new SupabaseStore({url,publishableKey,storeKey});
+ const url=process.env.SUPABASE_URL, publishableKey=process.env.SUPABASE_PUBLISHABLE_KEY, storeKey=process.env.CALCULUS_STORE_KEY;
+ if(!url||!publishableKey||!storeKey)throw new Error("Cloud storage configuration is required.");
+ return new SupabaseStore({url,publishableKey,storeKey});
 }

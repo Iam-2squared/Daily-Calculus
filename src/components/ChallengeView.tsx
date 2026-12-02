@@ -19,6 +19,7 @@ import type {
   ChallengeSubject,
   Level,
   Problem,
+  ScoringStatus,
   TimeAttackRun,
   User,
 } from "../../shared/types";
@@ -26,6 +27,7 @@ import { CHALLENGE_SUBJECTS, LEVELS } from "../../shared/types";
 import { api } from "../api";
 import { formatPointIncome } from "../../shared/currency";
 import { MathText } from "./Math";
+import { ScoringNotice } from "./ScoringNotice";
 import "../challenge.css";
 
 type Phase = "setup" | "active" | "finishing" | "finished";
@@ -58,10 +60,23 @@ export function ChallengeView({
   user,
   onComplete,
   onAccount,
+  scoringStatus,
+  scoringPaused,
+  scoringFrozenAt,
+  wrongTodayIds,
+  attemptedTodayContentIds,
+  onAnswerAccepted,
 }: {
   user: User | null;
   onComplete: () => Promise<void>;
   onAccount: () => void;
+  scoringStatus?: ScoringStatus;
+  scoringPaused?: boolean;
+  scoringFrozenAt?: string | null;
+  wrongTodayIds?: string[];
+  attemptedTodayContentIds?: string[];
+  pendingAwardIds?: string[];
+  onAnswerAccepted?: (problem: Problem, result: AnswerResult) => void;
 }) {
   const [level, setLevel] = useState<Level>("basic");
   const [mode, setMode] = useState<ChallengeMode>("practice");
@@ -294,6 +309,7 @@ export function ChallengeView({
   };
 
   const refresh = async () => {
+    if (!user) return;
     const id = generation.current;
     setRefreshBusy(true);
     try {
@@ -330,8 +346,9 @@ export function ChallengeView({
         selected,
         runRef.current?.token,
       );
+      if (user) onAnswerAccepted?.(problem, response);
       if (!isCurrent(id)) {
-        if (response.correct) {
+        if (user) {
           try {
             await onComplete();
           } catch {
@@ -352,7 +369,7 @@ export function ChallengeView({
       setResult(response);
       setExplanationOpen(mode === "practice");
       if (finishAfterAnswer.current || hasExpired()) finish("expired");
-      if (response.correct) {
+      if (user) {
         try {
           await onComplete();
         } catch {
@@ -393,6 +410,21 @@ export function ChallengeView({
   ) : null;
   const clock = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
   const active = phase === "active";
+  const currentScoring = result?.scoring ?? scoringStatus;
+  const currentPaused = scoringPaused === true || result?.awardPaused === true;
+  const currentFrozenAt = scoringPaused
+    ? (scoringFrozenAt ?? result?.scoringFrozenAt)
+    : (result?.scoringFrozenAt ?? scoringFrozenAt);
+  const rewardId = problem?.rewardId ?? problem?.id;
+  const contentId = problem?.contentId ?? rewardId;
+  const wrongToday =
+    result?.awardWrongDayBlocked ??
+    (rewardId ? wrongTodayIds?.includes(rewardId) === true : false);
+  const attemptedToday =
+    result?.awardAttemptedToday ??
+    (contentId
+      ? attemptedTodayContentIds?.includes(contentId) === true
+      : false);
 
   if (phase === "setup")
     return (
@@ -406,6 +438,11 @@ export function ChallengeView({
           </div>
         </header>
         <div className="surface challenge-setup">
+          <ScoringNotice
+            status={currentScoring}
+            paused={currentPaused}
+            frozenAt={currentFrozenAt}
+          />
           <fieldset
             className="challenge-settings"
             aria-label="出題範囲"
@@ -439,7 +476,11 @@ export function ChallengeView({
                   onClick={() => setLevel(l)}
                 >
                   <strong>{LEVELS[l].name}</strong>
-                  <span>{formatPointIncome(LEVELS[l].points)} 轟 / 正解</span>
+                  <span>
+                    {currentPaused
+                      ? "加点停止中"
+                      : `${formatPointIncome(LEVELS[l].points)} 轟 / 正解`}
+                  </span>
                   {level === l && <Check size={17} />}
                 </button>
               ))}
@@ -491,12 +532,31 @@ export function ChallengeView({
               </>
             )}
           </button>
+          {currentPaused ? (
+            <p className="challenge-rule">加点停止中も問題を解けます。</p>
+          ) : (
+            <>
+              <p className="challenge-rule">
+                加点条件を満たすと、基礎10,000・応用30,000・難関50,000轟を獲得します。同じ内容の問題は、日本時間の1日につき最初の回答だけが加点判定の対象です。
+              </p>
+              <p className="challenge-rule">
+                2問間違えると加点が停止します。その日に未回答の別々の問題に3問連続で正解すると、3問目から加点が再開します。最初の2問は加点されません。
+              </p>
+              <p className="challenge-rule">
+                加点条件は今日の微積・挑戦・過去問で共通です。同じ日の解き直しは連続正解数に含まれません。
+              </p>
+            </>
+          )}
           <p className="challenge-rule">
-            正解すると基礎10,000・応用30,000・難関50,000轟を獲得します。同じ問題の加点は初回のみです。
+            一度間違えた問題は、その日は加点されません。日付は日本時間0:00に切り替わります。
           </p>
           {!user && (
             <div className="challenge-guest">
-              <p>ログインすると轟と学習記録が保存されます。</p>
+              <p>
+                {currentPaused
+                  ? "ログインすると学習記録が保存されます。"
+                  : "ログインすると轟と学習記録が保存されます。"}
+              </p>
               <button onClick={onAccount}>
                 登録・ログイン
                 <ArrowRight size={15} />
@@ -538,16 +598,19 @@ export function ChallengeView({
               : "練習結果"}
           </h2>
           <RunTotals totals={totals} user={user} />
+          <ScoringNotice
+            status={currentScoring}
+            paused={currentPaused}
+            frozenAt={currentFrozenAt}
+          />
           <p className="challenge-summary-extra">
             回答数 {totals.answered} 問
             {totals.skipped > 0 && ` / スキップ ${totals.skipped} 問`}
             {totals.answered > 0 &&
               ` / 正答率 ${Math.round((totals.correct / totals.answered) * 100)}%`}
           </p>
-          {!user && (
-            <p className="challenge-rule">
-              ゲストのため轟は加算されません。
-            </p>
+          {!user && !currentPaused && (
+            <p className="challenge-rule">ゲストのため轟は加算されません。</p>
           )}
           <div className="challenge-summary-actions">
             <button
@@ -590,7 +653,16 @@ export function ChallengeView({
         <div>
           <h1>{modeName(mode)}</h1>
           <p>
-            <span>{LEVELS[level].name}</span> 正解で {formatPointIncome(LEVELS[level].points)} 轟
+            <span>{LEVELS[level].name}</span>{" "}
+            {currentPaused
+              ? "加点停止中"
+              : result?.awardUnavailable
+                ? "この問題は加点対象外"
+                : wrongToday
+                  ? "この問題は今日は加点なし"
+                  : attemptedToday || result?.awardDuplicate
+                    ? "本日回答済み"
+                    : `正解で ${formatPointIncome(LEVELS[level].points)} 轟`}
           </p>
           <p className="challenge-run-subject">
             出題範囲：{CHALLENGE_SUBJECTS[subject]}
@@ -616,9 +688,18 @@ export function ChallengeView({
         </button>
       </header>
       <RunTotals totals={totals} user={user} />
+      <ScoringNotice
+        status={currentScoring}
+        paused={currentPaused}
+        frozenAt={currentFrozenAt}
+        wrongDayBlocked={!result && wrongToday}
+        awardDuplicate={!result && attemptedToday && !wrongToday}
+      />
       {!user && (
         <p className="challenge-active-note">
-          ゲスト練習：正解数は表示されます。轟の保存にはログインが必要です。
+          {currentPaused
+            ? "ゲスト練習：正解数は表示されます。学習記録の保存にはログインが必要です。"
+            : "ゲスト練習：正解数は表示されます。轟の保存にはログインが必要です。"}
         </p>
       )}
       {phase === "finishing" && (
@@ -731,7 +812,7 @@ export function ChallengeView({
                     <X size={22} />
                   )}
                   <strong>{result.correct ? "正解" : "不正解"}</strong>
-                  {result.pointsEarned > 0 && (
+                  {result.pointsEarned > 0 && !currentPaused && (
                     <span>+{formatPointIncome(result.pointsEarned)} 轟</span>
                   )}
                   {!result.correct && (
@@ -741,9 +822,24 @@ export function ChallengeView({
                     </p>
                   )}
                 </div>
+                {(result.correct ||
+                  wrongToday ||
+                  result.awardDuplicate ||
+                  result.awardUnavailable) && (
+                  <ScoringNotice
+                    awardBlocked={result.correct && result.awardBlocked}
+                    paused={currentPaused}
+                    frozenAt={currentFrozenAt}
+                    awardPaused={result.correct && currentPaused}
+                    wrongDayBlocked={wrongToday}
+                    answerCorrect={result.correct}
+                    awardDuplicate={result.awardDuplicate}
+                    awardUnavailable={result.awardUnavailable}
+                  />
+                )}
                 {result.alreadySolved && (
                   <p className="challenge-rule">
-                    正解済みのため、今回の加点はありません。
+                    学習記録では正解済みの問題です。
                   </p>
                 )}
                 <button

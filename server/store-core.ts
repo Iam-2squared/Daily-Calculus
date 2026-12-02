@@ -7,6 +7,7 @@ import type {
   Level,
   Leaderboard,
   RankingEntry,
+  ScoringStatus,
 } from "../shared/types.js";
 
 export interface UserRow {
@@ -31,10 +32,25 @@ export interface SolveInput {
   solvedAt: string;
   date: string;
   correct: boolean;
+  contentFingerprint?: string;
+  awardEligible?: boolean;
 }
 export interface SolveRecord {
   pointsEarned: number;
   alreadySolved: boolean;
+  scoring: ScoringStatus;
+  awardBlocked: boolean;
+  awardPaused: boolean;
+  awardWrongDayBlocked: boolean;
+  awardPending: boolean;
+  awardDuplicate: boolean;
+  awardUnavailable: boolean;
+  awardAttemptedToday: boolean;
+  scoringFrozenAt: string | null;
+}
+export interface ScoringControl {
+  scoringPaused: boolean;
+  scoringFrozenAt: string | null;
 }
 export interface LifetimeTotal {
   userId: number;
@@ -44,9 +60,13 @@ export interface LifetimeTotal {
 }
 export const MAX_SOURCE_POINTS = 1_000_000_000;
 export function validLifetimeIds(value: unknown): value is number[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= 100 &&
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= 100 &&
     value.every((id) => Number.isInteger(id) && id >= 1 && id <= 2147483647) &&
-    new Set(value).size === value.length;
+    new Set(value).size === value.length
+  );
 }
 export interface Store {
   db?: Database;
@@ -64,6 +84,7 @@ export interface Store {
   consumeLimit(key: string, maximum: number, nowMs: number): Promise<boolean>;
   clearLimit(key: string): Promise<void>;
   recordSolve(input: SolveInput): Promise<SolveRecord>;
+  scoringControl(): Promise<ScoringControl>;
   lifetimeTotals(userIds: number[]): Promise<LifetimeTotal[]>;
   stats(userId: number, weekStart: string, today: string): Promise<Stats>;
   rankings(
@@ -82,7 +103,9 @@ export const publicUser = (
 export const limitKey = (key: string) =>
   createHash("sha256").update(key).digest("hex");
 export function withStreak(stats: Stats, today: string): Stats {
-  const dates = new Set(stats.activity.map((day) => day.date));
+  const dates = new Set(
+    stats.activity.filter((day) => day.count > 0).map((day) => day.date),
+  );
   let cursor = dates.has(today) ? today : addDays(today, -1);
   let streak = 0;
   while (dates.has(cursor)) {
@@ -91,6 +114,14 @@ export function withStreak(stats: Stats, today: string): Stats {
   }
   return { ...stats, streak };
 }
+export function scoringStatus(mistakes = 0, correctStreak = 0): ScoringStatus {
+  return {
+    mistakes,
+    correctStreak,
+    requiredCorrectStreak: 3,
+    locked: mistakes === 2,
+  };
+}
 export function emptyStats(): Stats {
   return {
     totalPoints: 0,
@@ -98,8 +129,14 @@ export function emptyStats(): Stats {
     solvedCount: 0,
     activity: [],
     solvedIds: [],
+    wrongTodayIds: [],
+    pendingAwardIds: [],
+    attemptedTodayContentIds: [],
     levelCounts: { basic: 0, applied: 0, advanced: 0 },
     streak: 0,
+    scoring: scoringStatus(),
+    scoringPaused: false,
+    scoringFrozenAt: null,
   };
 }
 

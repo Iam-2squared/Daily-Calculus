@@ -9,6 +9,7 @@ import { createApp } from "../server/app.ts";
 import { getProblems } from "../server/problems.ts";
 import { todayJST, weekStartJST, isDateKey, addDays } from "../shared/date.ts";
 import type { Database } from "../server/db.ts";
+import { createLegacyDatabase } from "./helpers/legacy-database.js";
 
 async function harness(
   clock = new Date("2026-10-28T05:00:00Z"),
@@ -192,7 +193,7 @@ test("public problems omit answers, guests can practice, malformed and future pr
   );
 });
 
-test("only correct answers award difficulty points, duplicate and simultaneous submissions never award twice", async (t) => {
+test("correct answers award difficulty points once, while a question missed today stays unawarded", async (t) => {
   const h = await harness();
   t.after(() => h.close());
   const { cookie } = await register(h);
@@ -220,43 +221,61 @@ test("only correct answers award difficulty points, duplicate and simultaneous s
     );
     assert.equal(
       results.reduce((sum, row) => sum + row.body.pointsEarned, 0),
-      { basic: 1, applied: 3, advanced: 5 }[problem.level],
+      problem.id === basic.id
+        ? 0
+        : { basic: 1, applied: 3, advanced: 5 }[problem.level],
     );
     assert.equal(results.filter((row) => row.body.alreadySolved).length, 2);
   }
   const stats = (await h.request("/api/stats", { cookie })).body;
-  assert.equal(stats.totalPoints, 9);
-  assert.equal(stats.weeklyPoints, 9);
+  assert.equal(stats.totalPoints, 8);
+  assert.equal(stats.weeklyPoints, 8);
   assert.equal(stats.solvedCount, 3);
   assert.equal(stats.streak, 1);
   assert.deepEqual(stats.levelCounts, { basic: 1, applied: 1, advanced: 1 });
   assert.deepEqual(stats.activity, [
-    { date: "2026-10-28", count: 3, points: 9 },
+    { date: "2026-10-28", count: 3, points: 8 },
   ]);
+  assert.deepEqual(stats.wrongTodayIds, [basic.rewardId ?? basic.id]);
+  assert.deepEqual(stats.pendingAwardIds, []);
 });
 
 test("leaderboard caps display at 25, returns own rank beyond the cap and separates weekly points", async (t) => {
-  const h = await harness();
-  t.after(() => h.close());
+  const directory = mkdtempSync(join(tmpdir(), "calculus-legacy-ranking-"));
+  const path = join(directory, "ranking.sqlite");
+  createLegacyDatabase(path, (legacy) => {
+    for (let i = 1; i <= 30; i++) {
+      const result = legacy
+        .prepare(
+          "INSERT INTO users(username,username_key,password_hash,password_salt,created_at) VALUES (?,?,?,?,?)",
+        )
+        .run(
+          `user_${String(i).padStart(2, "0")}`,
+          `user_${i}`,
+          "seed",
+          "seed",
+          "2026-10-01T00:00:00Z",
+        );
+      const id = Number(result.lastInsertRowid);
+      for (let j = 0; j < i; j++)
+        legacy
+          .prepare("INSERT INTO solves VALUES (?,?,?,?,?,?)")
+          .run(
+            id,
+            `old-${j}`,
+            "basic",
+            1,
+            "2026-10-25T14:00:00Z",
+            "2026-10-25",
+          );
+    }
+  });
+  const h = await harness(new Date("2026-10-28T05:00:00Z"), path);
+  t.after(async () => {
+    await h.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
   const own = await register(h, "zz_me");
-  for (let i = 1; i <= 30; i++) {
-    const result = h.db
-      .prepare(
-        "INSERT INTO users(username,username_key,password_hash,password_salt,created_at) VALUES (?,?,?,?,?)",
-      )
-      .run(
-        `user_${String(i).padStart(2, "0")}`,
-        `user_${i}`,
-        "seed",
-        "seed",
-        "2026-10-01T00:00:00Z",
-      );
-    const id = Number(result.lastInsertRowid);
-    for (let j = 0; j < i; j++)
-      h.db
-        .prepare("INSERT INTO solves VALUES (?,?,?,?,?,?)")
-        .run(id, `old-${j}`, "basic", 1, "2026-10-25T14:00:00Z", "2026-10-25");
-  }
   let result = (
     await h.request("/api/rankings?period=all", { cookie: own.cookie })
   ).body;
@@ -327,13 +346,24 @@ test("accounts, sessions and progress survive reopening the database; streak tol
   const directory = mkdtempSync(join(tmpdir(), "daily-calculus-"));
   const path = join(directory, "progress.sqlite");
   const clock = new Date("2026-10-28T05:00:00Z");
-  const first = await harness(clock, path);
+  const first = await harness(new Date("2026-10-25T05:00:00Z"), path);
   const account = await register(first, "persistent");
-  const id = account.body.user.id;
   for (const date of ["2026-10-25", "2026-10-26", "2026-10-27"]) {
-    first.db
-      .prepare("INSERT INTO solves VALUES (?,?,?,?,?,?)")
-      .run(id, `${date}:basic`, "basic", 1, `${date}T05:00:00Z`, date);
+    first.setTime(new Date(`${date}T05:00:00Z`));
+    const problem = getProblems(date).find((p) => p.level === "basic")!;
+    assert.equal(
+      (
+        await first.request(
+          `/api/problems/${encodeURIComponent(problem.id)}/answer`,
+          {
+            method: "POST",
+            cookie: account.cookie,
+            body: { choiceIndex: problem.correctIndex },
+          },
+        )
+      ).body.pointsEarned,
+      1,
+    );
   }
   await first.close();
   const second = await harness(clock, path);

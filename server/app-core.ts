@@ -14,12 +14,14 @@ import {
   type Store,
 } from "./store-core.js";
 import { getProblems, getProblem, publicProblem } from "./problems.js";
+import { questionFingerprint } from "./question-identity.js";
 import { addDays, isDateKey, todayJST, weekStartJST } from "../shared/date.js";
 import { LEVELS, type User, type ChallengeMode } from "../shared/types.js";
 import {
   Challenges,
   ChallengeError,
   isChallengeId,
+  isRankedChallengeId,
   validChallengeInput,
   validChallengeSubject,
 } from "./challenges.js";
@@ -501,23 +503,41 @@ export function createAppWithStore(store: Store, options: Options = {}) {
       return void res.status(400).json({ error: "解答を1つ選んでください。" });
     const user: User | undefined = res.locals.user;
     const correct = choice === problem.correctIndex;
+    const answeredAt = now();
+    // Every authenticated mode shares the store's atomic, account-wide gate.
+    // Only the committed award below is eligible for external wallet syncing.
     const result = user
       ? await store.recordSolve({
           userId: user.id,
-          problemId: problem.id,
+          problemId: problem.rewardId ?? problem.id,
           level: problem.level,
           points: LEVELS[problem.level].points,
-          solvedAt: now().toISOString(),
-          date: todayJST(now()),
+          solvedAt: answeredAt.toISOString(),
+          date: todayJST(answeredAt),
           correct,
+          contentFingerprint: questionFingerprint(problem),
+          awardEligible: !isChallengeId(id) || isRankedChallengeId(id),
         })
-      : { pointsEarned: 0, alreadySolved: false };
+      : {
+          pointsEarned: 0,
+          alreadySolved: false,
+          awardPaused: false,
+          awardWrongDayBlocked: false,
+          awardPending: false,
+          awardDuplicate: false,
+          awardUnavailable: false,
+          awardAttemptedToday: false,
+          scoringFrozenAt: (await store.scoringControl()).scoringFrozenAt,
+        };
     let creditSyncPending: boolean | undefined;
     if (user && result.pointsEarned > 0) {
       // Solve credit is already durable. An offline/slow wallet must never
       // reject the answer; the next KGS wallet/ranking read repairs delivery.
-      try { creditSyncPending = (await integration.sync(user.id, true)).syncPending; }
-      catch { creditSyncPending = true; }
+      try {
+        creditSyncPending = (await integration.sync(user.id, true)).syncPending;
+      } catch {
+        creditSyncPending = true;
+      }
     }
     res.json({
       correct,
@@ -533,7 +553,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
     res.json(
       user
         ? await store.stats(user.id, weekStartJST(now()), todayJST(now()))
-        : emptyStats(),
+        : { ...emptyStats(), ...(await store.scoringControl()) },
     );
   });
   app.get("/api/rankings", async (req, res) => {

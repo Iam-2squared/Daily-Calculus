@@ -19,7 +19,11 @@ const DIFFICULTIES: Record<Level, { label: string; points: number }> = {
   advanced: { label: "難関", points: 5 },
 };
 
-async function assertDailyCards(page: Page, problems: Problem[]) {
+async function assertDailyCards(
+  page: Page,
+  problems: Problem[],
+  solved = false,
+) {
   const cards = page.locator(".problem-card");
   await expect(cards).toHaveCount(3);
   await expect(cards.locator(".daily-category")).toHaveText([
@@ -35,7 +39,9 @@ async function assertDailyCards(page: Page, problems: Problem[]) {
       `難易度：${difficulty.label}`,
     );
     await expect(card.locator(".points-badge")).toHaveText(
-      `+${(difficulty.points * 10_000).toLocaleString("ja-JP")} 轟`,
+      solved
+        ? "本日回答済み"
+        : `+${(difficulty.points * 10_000).toLocaleString("ja-JP")} 轟`,
     );
   }
 }
@@ -167,7 +173,7 @@ test("solving the three daily categories earns nine points once and persists aft
   expect(duplicate.result.pointsEarned).toBe(0);
   expect(duplicate.result.alreadySolved).toBe(true);
   await expect(duplicate.dialog.locator(".answer-result")).toContainText(
-    "今回の加点はありません",
+    "この問題は今日すでに回答したため、今回は加点されません。",
   );
   await duplicate.dialog
     .getByRole("button", { name: "閉じる", exact: true })
@@ -178,7 +184,7 @@ test("solving the three daily categories earns nine points once and persists aft
   expect(stats.solvedCount).toBe(3);
   expect(stats.levelCounts).toEqual({ basic: 1, applied: 1, advanced: 1 });
   expect([...stats.solvedIds].sort()).toEqual(
-    daily.problems.map((problem) => problem.id).sort(),
+    daily.problems.map((problem) => problem.rewardId ?? problem.id).sort(),
   );
   expect(stats.activity).toEqual([{ date: daily.date, count: 3, points: 9 }]);
 
@@ -187,7 +193,7 @@ test("solving the three daily categories earns nine points once and persists aft
   await expect(page.locator(".problem-card.solved")).toHaveCount(3);
   await expect(page.locator(".calendar-day.has-points")).toHaveCount(1);
   await expect(page.locator(".calendar-day.has-points")).toContainText("9万轟");
-  await assertDailyCards(page, daily.problems);
+  await assertDailyCards(page, daily.problems, true);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     expect(
