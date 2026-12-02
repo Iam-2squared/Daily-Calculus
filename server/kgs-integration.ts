@@ -112,6 +112,22 @@ export class KgsIntegration {
     }
     return value.token;
   }
+  async verify(token: string): Promise<void> {
+    if (!TOKEN.test(token)) throw new IntegrationError(401, "ログインし直してください。");
+    const value = await this.call("identity", "verify", { token });
+    if (!value || typeof value !== "object" || !("member" in value) || !member(value.member)) {
+      throw new IntegrationError(502, "連携先の応答を確認できませんでした。");
+    }
+  }
+  async linkedUser(proofToken: string): Promise<number | null> {
+    if (!TOKEN.test(proofToken)) throw new IntegrationError(401, "ログインし直してください。");
+    const value = await this.call("target", "login-account", { proofToken });
+    if (!exactKeys(value, ["userId"]) || (value.userId !== null &&
+      (typeof value.userId !== "number" || !Number.isInteger(value.userId) || value.userId < 1 || value.userId > 2147483647))) {
+      throw new IntegrationError(502, "連携先の応答を確認できませんでした。");
+    }
+    return value.userId as number | null;
+  }
   async revoke(token: string): Promise<void> {
     // Always attempted by link's finally block. A revoke outage cannot turn an
     // already committed, one-to-one link into an apparent failed transaction.

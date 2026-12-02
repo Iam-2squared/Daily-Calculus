@@ -272,3 +272,33 @@ test("cloud lifetime adapter uses separate secret-gated read RPC and rejects mal
   const bad = new SupabaseStore(config, async () => json([{ userId: 2, totalPoints: -1, known: true, deleted: false }]));
   await assert.rejects(bad.lifetimeTotals([2]), /Invalid cloud lifetime/);
 });
+
+test("KGS login opens only the verified linked account and honors revocation", async (t) => {
+  let revoked = false, linkedId: number | null = null;
+  const h = await harness(async (input, init) => {
+    const action = new URL(String(input)).pathname.split("/").at(-1);
+    if (action === "login") return json({ token: proof, member });
+    if (action === "login-account") {
+      assert.deepEqual(JSON.parse(String(init?.body)), { proofToken: proof });
+      return json({ userId: linkedId });
+    }
+    if (action === "verify") return revoked ? json({}, 401) : json({ member });
+    if (action === "logout") return json({ ok: true });
+    throw new Error("unexpected action");
+  });
+  t.after(h.close);
+  const body = { attendanceNumber: "32", pin: "0000" };
+  assert.equal((await h.call("/api/auth/kgs", { body })).status, 409);
+  linkedId = h.userId;
+  assert.equal((await h.call("/api/auth/kgs", { body, origin: null })).status, 403);
+  assert.equal((await h.call("/api/auth/kgs", { body: {...body, userId: 999} })).status, 400);
+  const result = await h.call("/api/auth/kgs", { body });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.user.id, h.userId);
+  assert.ok(result.cookie);
+  assert.ok(!JSON.stringify(result.body).includes(proof));
+  assert.equal((await h.call("/api/session", { cookie: result.cookie })).body.user.id, h.userId);
+  revoked = true;
+  assert.equal((await h.call("/api/session", { cookie: result.cookie })).body.user, null);
+  assert.equal((await h.call("/api/session", { cookie: h.cookie })).body.user.id, h.userId);
+});

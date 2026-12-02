@@ -99,27 +99,37 @@ export function createAppWithStore(store: Store, options: Options = {}) {
         .json({ error: "この操作はアプリの画面から行ってください。" });
     next();
   });
-  app.use("/api", async (req, res, next) => {
-    const token = req.cookies[COOKIE];
-    if (typeof token === "string" && /^[a-f0-9]{64}$/.test(token)) {
-      const user = await store.sessionUser(tokenHash(token), now().getTime());
-      if (user) res.locals.user = user;
+  const kgsProof = (token: unknown): string | null =>
+    typeof token === "string" && /^kgs\.[A-Za-z0-9_-]{43}$/.test(token) ? token.slice(4) : null;
+  async function currentSession(token: unknown): Promise<User | null> {
+    const proof = kgsProof(token);
+    if (typeof token !== "string" || (!proof && !/^[a-f0-9]{64}$/.test(token))) return null;
+    const user = await store.sessionUser(tokenHash(token), now().getTime());
+    if (!user || !proof) return user;
+    try { await integration.verify(proof); }
+    catch (error) {
+      if (error instanceof IntegrationError && error.status === 401) return null;
+      throw error;
     }
+    return user;
+  }
+  app.use("/api", async (req, res, next) => {
+    const user = await currentSession(req.cookies[COOKIE]);
+    if (user) res.locals.user = user;
     next();
   });
-  async function setSession(res: express.Response, userId: number) {
-    const token = randomBytes(32).toString("hex");
+  async function setSession(res: express.Response, userId: number, token = randomBytes(32).toString("hex"), age = SESSION_AGE) {
     await store.createSession(
       tokenHash(token),
       userId,
-      now().getTime() + SESSION_AGE,
+      now().getTime() + age,
       now().getTime(),
     );
     res.cookie(COOKIE, token, {
       httpOnly: true,
       secure: secureCookies,
       sameSite: "lax",
-      maxAge: SESSION_AGE,
+      maxAge: age,
       path: "/",
     });
   }
@@ -161,7 +171,8 @@ export function createAppWithStore(store: Store, options: Options = {}) {
     let matches = false;
     try {
       const parsed = new URL(supplied || "");
-      matches = parsed.origin === supplied && parsed.origin === `${protocol}://${req.get("Host")}`;
+      const expectedOrigin = process.env.CALCULUS_PUBLIC_ORIGIN || `${protocol}://${req.get("Host")}`;
+      matches = parsed.origin === supplied && parsed.origin === expectedOrigin && parsed.host === req.get("Host");
     } catch { /* Missing and malformed origins fail closed on linking POSTs. */ }
     if (matches && req.get("Sec-Fetch-Site") !== "cross-site") return true;
     res.status(403).json({ error: "この操作はアプリの画面から行ってください。" });
@@ -169,8 +180,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
   }
   async function sessionStillCurrent(req: express.Request, user: User): Promise<boolean> {
     const token = req.cookies[COOKIE];
-    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return false;
-    return (await store.sessionUser(tokenHash(token), now().getTime()))?.id === user.id;
+    return (await currentSession(token))?.id === user.id;
   }
   function validLinkQuery(req: express.Request, route: string): boolean {
     // Vercel's /api/:path* rewrite adds its matched path to the query. Accept
@@ -230,6 +240,39 @@ export function createAppWithStore(store: Store, options: Options = {}) {
     const status = await integration.sync(user.id);
     if (!(await sessionStillCurrent(req, user))) return void res.status(401).json({ error: "ログインし直してからお試しください。" });
     res.json(status);
+  });
+  app.post("/api/auth/kgs", async (req, res) => {
+    if (!requireLinkOrigin(req, res)) return;
+    if (!validLinkQuery(req, "auth/kgs") || !exactKeys(req.body, ["attendanceNumber", "pin"]) ||
+      typeof req.body.attendanceNumber !== "string" || !/^(?:[1-9]|[1-3][0-9]|40|99)$/.test(req.body.attendanceNumber) ||
+      typeof req.body.pin !== "string" || !/^\d{4}$/.test(req.body.pin))
+      return void res.status(400).json({ error: "出席番号と4桁の本人用PINを入力してください。" });
+    if (!(await store.consumeLimit(`kgs-login-ip:${clientIp(req)}`, 30, now().getTime())))
+      return void res.status(429).json({ error: "試行回数が多くなっています。時間をおいてお試しください。" });
+    let proof: string | undefined;
+    let issued = false;
+    try {
+      proof = await integration.login(req.body.attendanceNumber, req.body.pin);
+      const id = await integration.linkedUser(proof);
+      if (id === null) throw new IntegrationError(409, "未連携です。既存の微積アカウントでログインし、KGS11thと連携してください。");
+      const [source] = await store.lifetimeTotals([id]);
+      if (!source || source.userId !== id || !source.known || source.deleted)
+        throw new IntegrationError(409, "連携先の微積アカウントが見つかりません。管理者に確認してください。");
+      // The KGS proof is retained only in an HttpOnly cookie and its hash in
+      // the session table; each request also checks KGS revocation/expiry.
+      const token = "kgs." + proof;
+      await integration.verify(proof);
+      await setSession(res, id, token, 7 * 24 * 60 * 60 * 1000);
+      const user = await store.sessionUser(tokenHash(token), now().getTime());
+      if (!user || user.id !== id) {
+        clearSessionCookie(res);
+        throw new IntegrationError(503, "ログインを完了できませんでした。");
+      }
+      issued = true;
+      res.json({ user });
+    } finally {
+      if (proof && !issued) await integration.revoke(proof);
+    }
   });
   app.post("/api/auth/register", async (req, res) => {
     if (
@@ -341,8 +384,11 @@ export function createAppWithStore(store: Store, options: Options = {}) {
         .json({ error: "アカウント削除の指定を確認してください。" });
     }
     // Cached clients that omit the explicit flag keep their existing account.
-    if (typeof req.cookies[COOKIE] === "string")
+    if (typeof req.cookies[COOKIE] === "string") {
       await store.deleteSession(tokenHash(req.cookies[COOKIE]));
+      const proof = kgsProof(req.cookies[COOKIE]);
+      if (proof) await integration.revoke(proof);
+    }
     clearSessionCookie(res);
     res.json({ success: true });
   });

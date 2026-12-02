@@ -23,7 +23,8 @@
     "COOKIE_SECURE": "true",
     "SUPABASE_URL": "https://kcpowxyouutyygzdghmv.supabase.co",
     "CALCULUS_KGS_IDENTITY_URL": "https://kgs01.yosuke-gw.workers.dev",
-    "CALCULUS_TARGET_URL": "https://kgs-target.yosuke-gw.workers.dev"
+    "CALCULUS_TARGET_URL": "https://kgs-target.yosuke-gw.workers.dev",
+    "CALCULUS_PUBLIC_ORIGIN": "https://daily-calculus.yosuke-gw.workers.dev"
   },
   "workers_dev": true,
   "preview_urls": false

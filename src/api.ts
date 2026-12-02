@@ -62,6 +62,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  authKgs: (attendanceNumber: string, pin: string) =>
+    request<{ user: User }>("/api/auth/kgs", {
+      method: "POST",
+      body: JSON.stringify({ attendanceNumber, pin }),
+    }),
   logout: () =>
     request<{ success: boolean; accountDeleted: boolean }>("/api/auth/logout", {
       method: "POST",

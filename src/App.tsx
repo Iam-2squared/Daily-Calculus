@@ -648,7 +648,7 @@ function AuthModal({
   onClose: () => void;
   onSuccess: (user: User) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"register" | "login">("register");
+  const [mode, setMode] = useState<"register" | "login" | "kgs">("register");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -659,7 +659,7 @@ function AuthModal({
     setError("");
     setBusy(true);
     try {
-      const result = await api.auth(mode, username, password);
+      const result = mode === "kgs" ? await api.authKgs(username, password) : await api.auth(mode, username, password);
       await onSuccess(result.user);
     } catch (e) {
       setError(e instanceof Error ? e.message : "もう一度お試しください。");
@@ -690,20 +690,24 @@ function AuthModal({
         <span className="auth-brand-symbol">∫</span>
         <p className="auth-app-name">今日の微積</p>
         <h2 id="auth-title">
-          {mode === "register" ? "アカウント作成" : "ログイン"}
+          {mode === "kgs" ? "KGS11thでログイン" : mode === "register" ? "アカウント作成" : "ログイン"}
         </h2>
         <p className="auth-intro">
-          ユーザーネームと数字4桁のパスワードを入力してください。
+          {mode === "kgs" ? "KGSの出席番号と本人用PINを入力してください。" : "ユーザーネームと数字4桁のパスワードを入力してください。"}
         </p>
         <p className="account-lifecycle-note">
           ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGS11thに残ります。削除後は元に戻せません。
         </p>
+        <button type="button" className="button button-primary auth-submit"
+          disabled={busy} onClick={() => { setMode("kgs"); setUsername(""); setPassword(""); setError(""); }}>
+          KGS11thアカウントでログイン
+        </button>
         <div className="auth-tabs">
           <button
             className={mode === "register" ? "selected" : ""}
             onClick={() => {
               setMode("register");
-              setError("");
+              setUsername(""); setPassword(""); setError("");
             }}
           >
             アカウント作成
@@ -712,7 +716,7 @@ function AuthModal({
             className={mode === "login" ? "selected" : ""}
             onClick={() => {
               setMode("login");
-              setError("");
+              setUsername(""); setPassword(""); setError("");
             }}
           >
             ログイン
@@ -720,19 +724,21 @@ function AuthModal({
         </div>
         <form onSubmit={submit}>
           <label htmlFor="username">
-            ユーザーネーム<span>ランキングに表示されます</span>
+            {mode === "kgs" ? "出席番号" : <>ユーザーネーム<span>ランキングに表示されます</span></>}
           </label>
           <input
             id="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
-            minLength={2}
-            maxLength={20}
+            minLength={mode === "kgs" ? 1 : 2}
+            maxLength={mode === "kgs" ? 2 : 20}
+            inputMode={mode === "kgs" ? "numeric" : undefined}
+            pattern={mode === "kgs" ? "(?:[1-9]|[1-3][0-9]|40|99)" : undefined}
             autoComplete="username"
-            placeholder="例：積分さん"
+            placeholder={mode === "kgs" ? "例：14" : "例：積分さん"}
           />
-          <label htmlFor="password">4桁の数字パスワード</label>
+          <label htmlFor="password">{mode === "kgs" ? "KGS本人用PIN（4桁）" : "4桁の数字パスワード"}</label>
           <input
             id="password"
             type="password"
@@ -768,7 +774,7 @@ function AuthModal({
           </button>
         </form>
         <p className="auth-bottom-note">
-          {mode === "register"
+          {mode === "kgs" ? "KGS連携済みの微積アカウントでログインします。" : mode === "register"
             ? "ユーザーネームとパスワードは大切に保管してください。"
             : "登録済みのアカウントでログインします。"}
         </p>
