@@ -25,6 +25,6 @@
     "CALCULUS_KGS_IDENTITY_URL": "https://kgs01.yosuke-gw.workers.dev",
     "CALCULUS_TARGET_URL": "https://kgs-target.yosuke-gw.workers.dev"
   },
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false
 }
