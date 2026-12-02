@@ -28,5 +28,8 @@
     "CALCULUS_PUBLIC_ORIGIN": "https://daily-calculus.yosuke-gw.workers.dev"
   },
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  }
 }
