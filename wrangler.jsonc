@@ -20,7 +20,10 @@
   },
   "vars": {
     "NODE_ENV": "production",
-    "COOKIE_SECURE": "true"
+    "COOKIE_SECURE": "true",
+    "SUPABASE_URL": "https://kcpowxyouutyygzdghmv.supabase.co",
+    "CALCULUS_KGS_IDENTITY_URL": "https://kgs01.yosuke-gw.workers.dev",
+    "CALCULUS_TARGET_URL": "https://kgs-target.yosuke-gw.workers.dev"
   },
   "workers_dev": false,
   "preview_urls": false
