@@ -11,7 +11,7 @@ export class SupabaseStore implements Store {
   private endpoint: string;
   constructor(
     private config: CloudConfig,
-    private request: typeof fetch = fetch,
+    private request: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {
     const url = new URL(config.url);
     if (
