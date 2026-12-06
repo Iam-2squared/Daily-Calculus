@@ -1,24 +1,27 @@
 import type { Level, ProblemSubject } from "../../shared/types.js";
-import { fraction, gcd, type BankContent, type BankTemplate, type Random } from "./core.js";
+import { type BankContent, type BankTemplate, type Random } from "./core.js";
 
 // New challenge-only revision. Old c1–c4 and daily question banks remain immutable.
-type Q = [number, number];
+type Q = [bigint, bigint];
 type Term = [number, number]; // coefficient, exponent
 type Form = { id: string; title: string; latex: string; terms: Term[] };
-const q = (n: number, d = 1): Q => {
-  if (d < 0) { n = -n; d = -d; }
-  const g = gcd(n, d);
-  return [n / g, d / g];
+const q = (numerator: number | bigint, denominator: number | bigint = 1): Q => {
+  let n = BigInt(numerator), d = BigInt(denominator);
+  if (d === 0n) throw new Error("Zero denominator");
+  if (d < 0n) { n = -n; d = -d; }
+  let a = n < 0n ? -n : n, b = d;
+  while (b !== 0n) [a,b] = [b,a%b];
+  return [n/a,d/a];
 };
 const plus = (a: Q, b: Q): Q => q(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
 const minus = (a: Q, b: Q): Q => plus(a, [-b[0], b[1]]);
-const scale = (a: Q, n: number, d = 1): Q => q(a[0] * n, a[1] * d);
-const power = (x: number, e: number): Q => e < 0 ? q(1, x ** -e) : q(x ** e);
-const fmt = (a: Q): string => fraction(a[0], a[1]);
+const scale = (a: Q, n: number, d = 1): Q => q(a[0] * BigInt(n), a[1] * BigInt(d));
+const power = (x: number, e: number): Q => e < 0 ? q(1, BigInt(x) ** BigInt(-e)) : q(BigInt(x) ** BigInt(e));
+const fmt = ([n,d]: Q): string => d === 1n ? String(n) : `${n < 0n ? "-" : ""}\\frac{${n < 0n ? -n : n}}{${d}}`;
 const normalize = (terms: Term[]): Term[] => {
   const sums = new Map<number, number>();
   for (const [a, e] of terms) sums.set(e, (sums.get(e) ?? 0) + a);
-  return [...sums].filter(([, a]) => a !== 0).sort((a, b) => b[0] - a[0]).map(([e, a]) => [a, e]);
+  return [...sums].filter(([, a]) => a !== 0).sort((a, b) => b[0] - a[0]).map(([e, a]): Term => [a, e]);
 };
 const mul = (a: Term[], b: Term[]): Term[] =>
   normalize(a.flatMap(([n, e]) => b.map(([m, f]): Term => [n * m, e + f])));
@@ -38,7 +41,7 @@ function polynomial(terms: Term[]): string {
   const items = normalize(terms);
   return items.map(([a, e], i) => {
     const magnitude = Math.abs(a);
-    const variable = e === 0 ? "" : e === 1 ? "x" : `x^{${e}`;
+    const variable = e === 0 ? "" : e === 1 ? "x" : `x^{${e}}`;
     return `${a < 0 ? "-" : i ? "+" : ""}${magnitude === 1 && variable ? "" : magnitude}${variable}`;
   }).join("") || "0";
 }
@@ -46,13 +49,13 @@ function numericChoices(answer: Q, random: Random): string[] {
   // Same-denominator offsets guarantee mathematically different options.
   // Draw from both smaller and larger positive magnitudes when possible.
   const [n, d] = answer;
-  const magnitude = Math.abs(n);
-  const direction = n < 0 ? -1 : 1;
-  const step = Math.max(1, Math.floor(magnitude / 12));
-  const pool = new Set<number>();
-  for (let i = 1; i <= 8; i++) {
+  const magnitude = n < 0n ? -n : n;
+  const direction = n < 0n ? -1n : 1n;
+  const step = magnitude / 12n > 0n ? magnitude / 12n : 1n;
+  const pool = new Set<bigint>();
+  for (let i = 1n; i <= 8n; i++) {
     pool.add(direction * (magnitude + i * step));
-    if (magnitude > i * step) pool.add(direction * (magnitude - i * step));
+    if (magnitude > i * step || n === 0n) pool.add(direction * (magnitude - i * step));
   }
   const values = [...pool].filter(v => v !== n);
   const distractors: string[] = [];
@@ -84,8 +87,8 @@ function form(level: Level, index: number, random: Random): Form {
     latex: `${group(x)}${m > 1 ? `^{${m}}` : ""}${group(y)}${n > 1 ? `^{${n}}` : ""}`,
     terms: mul(pow(x, m), pow(y, n)),
   });
-  const raised = (t: Term[], n: number) => ({ latex: `${group(t)}^{${n}`, terms: pow(t, n) });
-  const quotient = (t: Term[], e: number) => ({ latex: `\\frac{${polynomial(t)}}{x^{${e}}`, terms: mul(t, [[1, -e]]) });
+  const raised = (t: Term[], n: number) => ({ latex: `${group(t)}^{${n}}`, terms: pow(t, n) });
+  const quotient = (t: Term[], e: number) => ({ latex: `\\frac{${polynomial(t)}}{x^{${e}}}`, terms: mul(t, [[1, -e]]) });
   const sum = (terms: Term[]) => ({ latex: polynomial(terms), terms });
   const list = level === "basic" ? [
     sum([[a,1],[b,0]]), sum([[a,2],[b,0]]), sum([[a,2],[b,1]]),
@@ -156,8 +159,8 @@ function rationalTemplate(level: Level, index: number, subject: ProblemSubject, 
       }
       const primitive = normalize(f.terms).map(([n,e],i) => {
         const coefficient = q(n,e+1);
-        const abs = q(Math.abs(coefficient[0]),coefficient[1]);
-        const prefix = coefficient[0]<0 ? "-" : i ? "+" : "";
+        const abs = q(coefficient[0] < 0n ? -coefficient[0] : coefficient[0],coefficient[1]);
+        const prefix = coefficient[0]<0n ? "-" : i ? "+" : "";
         const x = e+1===1 ? "x" : `x^{${e+1}}`;
         return prefix+(abs[0]===abs[1]?"":fmt(abs))+x;
       }).join("");
