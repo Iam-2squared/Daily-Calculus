@@ -6,6 +6,7 @@ import { questionFingerprint } from "../../server/question-identity.js";
 import {
   generateBankProblem,
   generateBankProblemV3,
+  generateBankProblemV4,
 } from "../../server/problem-bank/index.js";
 import { generatePracticeProblem } from "../../server/practice-problems.js";
 import { getProblem } from "../../server/problems.js";
@@ -53,20 +54,22 @@ export function resolveTestQuestion(
   problem: Problem,
   key = E2E_CHALLENGE_KEY,
 ): PrivateProblem {
-  if (!/^c[1234][pt]\./.test(problem.id)) {
+  if (!/^c[12345][pt]\./.test(problem.id)) {
     const daily = getProblem(problem.id);
     if (!daily) throw new Error("Unknown dated fixture question");
     return daily;
   }
   const parts = problem.id.split(".");
-  if (parts[0].startsWith("c4")) {
+  if (/^c[45]/.test(parts[0])) {
+    const version = parts[0].slice(0, 2);
     const payload = parts.slice(0, 6).join(".");
     const derive = (domain: "content" | "shuffle") =>
       createHmac("sha256", key)
-        .update(`daily-calculus:c4:${domain}:${payload}`)
+        .update(`daily-calculus:${version}:${domain}:${payload}`)
         .digest("hex")
         .slice(0, 16);
-    return generateBankProblemV3(
+    const generate = version === "c5" ? generateBankProblemV4 : generateBankProblemV3;
+    return generate(
       problem.level,
       derive("content"),
       problem.date,

@@ -110,7 +110,7 @@ test("unlimited practice issues fresh questions beyond the three daily questions
     );
     assert.equal(challenge.status, 200);
     assert.equal(challenge.body.problem.level, level);
-    assert.match(challenge.body.problem.id, /^c4p\./);
+    assert.match(challenge.body.problem.id, /^c5p\./);
     assert.equal(challenge.body.run, undefined);
     assert.equal(challenge.body.serverNow, h.time());
     assert.equal("correctIndex" in challenge.body.problem, false);
@@ -753,7 +753,7 @@ test("legacy c1 signed seeds retain exact math and answer order under filtered r
   }
 });
 
-test("legacy c2 signed choices stay exact while new challenges issue opaque c4 IDs", () => {
+test("legacy c2 signed choices stay exact while new challenges issue opaque c5 IDs", () => {
   const signer = new Challenges(SIGNING_KEY),
     time = new Date("2026-11-09T05:00:00Z"),
     uid = 17;
@@ -842,7 +842,7 @@ test("legacy c2 signed choices stay exact while new challenges issue opaque c4 I
       );
       assert.match(
         issued.problem.id,
-        mode === "practice" ? /^c4p\./ : /^c4t\./,
+        mode === "practice" ? /^c5p\./ : /^c5t\./,
       );
       const expected = resolveTestQuestion(issued.problem, SIGNING_KEY);
       assert.deepEqual(

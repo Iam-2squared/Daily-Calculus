@@ -9,6 +9,7 @@ import {
 import {
   generateBankProblem,
   generateBankProblemV3,
+  generateBankProblemV4,
 } from "../server/problem-bank/index.js";
 import { generatePracticeProblem } from "../server/practice-problems.js";
 import type { Level } from "../shared/types.js";
@@ -31,12 +32,12 @@ function signature(payload: string, domain = "problem", key = KEY) {
 }
 function derive(payload: string, domain: "content" | "shuffle") {
   return createHmac("sha256", KEY)
-    .update(`daily-calculus:c4:${domain}:${payload}`)
+    .update(`daily-calculus:c5:${domain}:${payload}`)
     .digest("hex")
     .slice(0, 16);
 }
 
-test("c4 carries an opaque nonce and reproducibly derives both content and order from independent secret domains", () => {
+test("c5 carries an opaque nonce and reproducibly derives both content and order from independent secret domains", () => {
   const issuer = new Challenges(KEY);
   const cold = new Challenges(KEY);
   for (const level of ["basic", "applied", "advanced"] as const) {
@@ -56,7 +57,7 @@ test("c4 carries an opaque nonce and reproducibly derives both content and order
           subject,
         );
         const id = issued.problem.id;
-        assert.match(id, mode === "practice" ? /^c4p\./ : /^c4t\./);
+        assert.match(id, mode === "practice" ? /^c5p\./ : /^c5t\./);
         assert.ok(id.length <= 80);
         assert.equal(isChallengeId(id), true);
         assert.equal(isRankedChallengeId(id), true);
@@ -68,7 +69,7 @@ test("c4 carries an opaque nonce and reproducibly derives both content and order
         assert.notEqual(content, parts[4]);
         assert.notEqual(shuffle, parts[4]);
         assert.notEqual(content, shuffle);
-        const expected = generateBankProblemV3(
+        const expected = generateBankProblemV4(
           level,
           content,
           DATE,
@@ -102,7 +103,7 @@ test("c4 carries an opaque nonce and reproducibly derives both content and order
   }
 });
 
-test("the formerly exposed-seed reconstruction no longer reproduces c4 content or predicts its answer position", () => {
+test("the formerly exposed-seed reconstruction no longer reproduces c5 content or predicts its answer position", () => {
   const issuer = new Challenges(KEY);
   let differentQuestions = 0,
     samePosition = 0;
@@ -110,7 +111,7 @@ test("the formerly exposed-seed reconstruction no longer reproduces c4 content o
     const nonce = index.toString(16).padStart(16, "0");
     const level = (["basic", "applied", "advanced"] as const)[index % 3];
     const payload = [
-      "c4p",
+      "c5p",
       code[level],
       DAY,
       UID.toString(36),
@@ -119,7 +120,7 @@ test("the formerly exposed-seed reconstruction no longer reproduces c4 content o
     ].join(".");
     const id = `${payload}.${signature(payload)}`;
     const real = issuer.resolve(id, UID, NOW);
-    const publicGuess = generateBankProblemV3(level, nonce, DATE, id);
+    const publicGuess = generateBankProblemV4(level, nonce, DATE, id);
     if (
       real.formula !== publicGuess.formula ||
       real.prompt !== publicGuess.prompt
@@ -137,7 +138,7 @@ test("the formerly exposed-seed reconstruction no longer reproduces c4 content o
   );
 });
 
-test("c4 signatures, user identity, run identity and deadlines remain authoritative", () => {
+test("c5 signatures, user identity, run identity and deadlines remain authoritative", () => {
   const issuer = new Challenges(KEY);
   const practice = issuer.issue("advanced", "practice", UID, NOW);
   const id = practice.problem.id;
@@ -232,5 +233,17 @@ test("old c1, c2 and c3 signed questions retain exact grading while being identi
       assert.equal(isChallengeId(id), true);
       assert.equal(isRankedChallengeId(id), false);
     }
+  }
+});
+
+test("previous c4 IDs preserve the exact content, answer position and ranked eligibility", () => {
+  const issuer = new Challenges(KEY);
+  for (const level of ["basic","applied","advanced"] as const) {
+    const payload = ["c4p", code[level], DAY, UID.toString(36), "0123456789abcdef", "-"].join(".");
+    const id = payload + "." + signature(payload);
+    const previous = (domain: string) => createHmac("sha256", KEY)
+      .update("daily-calculus:c4:" + domain + ":" + payload).digest("hex").slice(0,16);
+    assert.deepEqual(issuer.resolve(id,UID,NOW), generateBankProblemV3(level,previous("content"),DATE,id,{},previous("shuffle")));
+    assert.equal(isRankedChallengeId(id),true);
   }
 });

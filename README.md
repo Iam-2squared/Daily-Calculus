@@ -142,3 +142,7 @@ SQLite を使った常時起動サーバーにも対応します。Node.js 24以
 [デスクトップ](docs/screenshots/desktop.png) · [スマートフォン](docs/screenshots/mobile.png) · [挑戦](docs/screenshots/challenge.png)
 
 ![今日の微積 ホーム](docs/screenshots/desktop.png)
+
+## 挑戦の問題バンク拡張
+
+新規の挑戦では各難易度108パターン（微分54・積分54）、合計324パターンを使用します。新しい216パターンは、多項式・積・合成べき・逆べき・有理式を使う微分係数、第二次導関数、接線切片、定積分、関数の平均値、積分の差を含み、係数や区間も変化します。既存の日替わり・過去問IDと旧c1〜c4の採点は保持し、新しい署名付き挑戦IDはc5です。

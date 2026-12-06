@@ -13,6 +13,7 @@ import { generatePracticeProblem } from "./practice-problems.js";
 import {
   generateBankProblem,
   generateBankProblemV3,
+  generateBankProblemV4,
 } from "./problem-bank/index.js";
 import { publicProblem } from "./problems.js";
 
@@ -59,10 +60,10 @@ const expired = () =>
     "制限時間が終了しました。結果を確認して、もう一度挑戦できます。",
   );
 export function isChallengeId(id: string): boolean {
-  return /^c[1234][pt]\./.test(id);
+  return /^c[12345][pt]\./.test(id);
 }
 export function isRankedChallengeId(id: string): boolean {
-  return /^c4[pt]\./.test(id);
+  return /^c[45][pt]\./.test(id);
 }
 export function validChallengeInput(
   level: unknown,
@@ -136,12 +137,14 @@ export class Challenges {
   ): PrivateProblem {
     // The ID contains only an opaque nonce. Neither the mathematical content
     // seed nor the answer-position seed can be reconstructed from public data.
+    const version = id.startsWith("c5") ? "c5" : "c4";
     const derive = (domain: "content" | "shuffle") =>
       createHmac("sha256", this.signingKey)
-        .update(`daily-calculus:c4:${domain}:${payload}`)
+        .update(`daily-calculus:${version}:${domain}:${payload}`)
         .digest("hex")
         .slice(0, 16);
-    return generateBankProblemV3(
+    const generate = version === "c5" ? generateBankProblemV4 : generateBankProblemV3;
+    return generate(
       level,
       derive("content"),
       date,
@@ -220,7 +223,7 @@ export class Challenges {
     for (let attempt = 0; attempt < 128; attempt++) {
       const nonce = randomBytes(8).toString("hex");
       const payload = [
-        mode === "practice" ? "c4p" : "c4t",
+        mode === "practice" ? "c5p" : "c5t",
         LEVEL_CODE[level],
         encodeDate(date),
         userId.toString(36),
@@ -263,7 +266,7 @@ export class Challenges {
     const parts = id.split(".");
     if (
       parts.length !== 7 ||
-      !["c1p", "c1t", "c2p", "c2t", "c3p", "c3t", "c4p", "c4t"].includes(
+      !["c1p", "c1t", "c2p", "c2t", "c3p", "c3t", "c4p", "c4t", "c5p", "c5t"].includes(
         parts[0],
       ) ||
       !/^[a-f0-9]{16}$/.test(parts[4])
@@ -276,7 +279,7 @@ export class Challenges {
     const date = decodeDate(parts[2]);
     const today = todayJST(now);
     if (date > today || date < addDays(today, -365)) throw invalid();
-    const problem = parts[0].startsWith("c4")
+    const problem = /^c[45]/.test(parts[0])
       ? this.secureProblem(level, date, id, parts.slice(0, 6).join("."))
       : parts[0].startsWith("c3")
         ? generateBankProblemV3(level, parts[4], date, id)
