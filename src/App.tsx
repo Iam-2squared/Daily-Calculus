@@ -179,7 +179,7 @@ export default function App() {
     setStats(EMPTY_STATS);
     setAccountAction(null);
     setToast(
-      "アカウントと学習記録を削除しました。連携済みの轟はKGS11thに残ります。",
+      "アカウントと学習記録を削除しました。連携済みの轟はKGSに残ります。",
     );
   }
   const answerVersion = statsVersion.current;
@@ -598,6 +598,7 @@ function AuthModal({
   onSuccess: (user: User) => Promise<void>;
 }) {
   const [mode, setMode] = useState<"register" | "login" | "kgs">("register");
+  const [cohortCode,setCohortCode]=useState("202511");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -608,7 +609,7 @@ function AuthModal({
     setError("");
     setBusy(true);
     try {
-      const result = mode === "kgs" ? await api.authKgs(username, password) : await api.auth(mode, username, password);
+      const result = mode === "kgs" ? await api.authKgs(username, password,cohortCode) : await api.auth(mode, username, password);
       await onSuccess(result.user);
     } catch (e) {
       setError(e instanceof Error ? e.message : "もう一度お試しください。");
@@ -639,17 +640,17 @@ function AuthModal({
         <span className="auth-brand-symbol">∫</span>
         <p className="auth-app-name">今日の微積</p>
         <h2 id="auth-title">
-          {mode === "kgs" ? "KGS11thでログイン" : mode === "register" ? "アカウント作成" : "ログイン"}
+          {mode === "kgs" ? "KGSでログイン" : mode === "register" ? "アカウント作成" : "ログイン"}
         </h2>
         <p className="auth-intro">
           {mode === "kgs" ? "KGSの出席番号と本人用PINを入力してください。" : "ユーザーネームと数字4桁のパスワードを入力してください。"}
         </p>
         <p className="account-lifecycle-note">
-          ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGS11thに残ります。削除後は元に戻せません。
+          ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGSに残ります。削除後は元に戻せません。
         </p>
         <button type="button" className="button button-primary auth-submit"
           disabled={busy} onClick={() => { setMode("kgs"); setUsername(""); setPassword(""); setError(""); }}>
-          KGS11thアカウントでログイン
+          KGSアカウントでログイン
         </button>
         <div className="auth-tabs">
           <button
@@ -672,6 +673,7 @@ function AuthModal({
           </button>
         </div>
         <form onSubmit={submit}>
+          {mode==="kgs"&&<><label htmlFor="kgs-cohort">入学年・期生</label><select id="kgs-cohort" value={cohortCode} onChange={e=>setCohortCode(e.target.value)} disabled={busy} required><option value="202511">2025年度入学・11期生</option><option value="202612">2026年度入学・12期生</option></select></>}
           <label htmlFor="username">
             {mode === "kgs" ? "出席番号" : <>ユーザーネーム<span>ランキングに表示されます</span></>}
           </label>
@@ -796,7 +798,7 @@ function AccountDeletionModal({
         <h2 id="account-deletion-title">{label}しますか？</h2>
         <p className="deletion-username">{username}</p>
         <p id="account-deletion-description">
-          今日の微積のアカウント・学習記録を削除し、このアプリのランキングからも削除します。すべての端末でログアウトします。連携済みの轟と連携履歴はKGS11thに残ります。
+          今日の微積のアカウント・学習記録を削除し、このアプリのランキングからも削除します。すべての端末でログアウトします。連携済みの轟と連携履歴はKGSに残ります。
           <strong>削除後は元に戻せません。</strong>
         </p>
         {error && (

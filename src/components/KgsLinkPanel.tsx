@@ -11,6 +11,7 @@ const money = (amount: number | null) =>
 export function KgsLinkPanel() {
   const [status, setStatus] = useState<KgsLinkStatus | null>(null);
   const [attendanceNumber, setAttendanceNumber] = useState("");
+  const [cohortCode,setCohortCode]=useState("202511");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -44,14 +45,14 @@ export function KgsLinkPanel() {
     if (link) setPin("");
     try {
       const next = link
-        ? await api.linkKgs(String(Number(attendanceNumber)), submittedPin)
+        ? await api.linkKgs(String(Number(attendanceNumber)), submittedPin,cohortCode)
         : status?.linked
           ? await api.syncKgs()
           : await api.kgsLink();
       if (!mounted.current) return;
       setStatus(next);
       if (link) setAttendanceNumber("");
-      setNotice(link ? "KGS11thと連携しました。これまでの獲得額も反映されます。" : "連携情報を更新しました。");
+      setNotice(link ? "KGSと連携しました。これまでの獲得額も反映されます。" : "連携情報を更新しました。");
     } catch (cause) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : "連携情報を更新できませんでした。");
     } finally {
@@ -64,7 +65,7 @@ export function KgsLinkPanel() {
     event.preventDefault();
     const number = Number(attendanceNumber);
     if ((!Number.isInteger(number) || (number < 1 || number > 40) && number !== 99) || !/^\d{4}$/.test(pin)) {
-      setError("KGS11thの番号と4桁のPINを入力してください。");
+      setError("KGSの番号と4桁のPINを入力してください。");
       return;
     }
     void update(true);
@@ -75,7 +76,7 @@ export function KgsLinkPanel() {
       <div className="kgs-link-heading">
         <span className="kgs-link-emblem"><Link2 size={22} aria-hidden="true" /></span>
         <div>
-          <h2 id="kgs-link-heading">KGS11thと連携</h2>
+          <h2 id="kgs-link-heading">KGSと連携</h2>
           <p>微積で獲得した轟を、暗記と共通で使えます。</p>
         </div>
       </div>
@@ -93,12 +94,12 @@ export function KgsLinkPanel() {
         </>
       ) : status ? (
         <form className="kgs-link-form" onSubmit={submit}>
-          <p className="kgs-link-note" id="kgs-link-policy">今使っているKGS11thの番号とPINで連携します。これまでの獲得額も反映されます。連携後は別のアカウントに変更できません。</p>
-          <div className="kgs-link-fields">
-            <label htmlFor="kgs-attendance-number">KGS11thの番号
+          <p className="kgs-link-note" id="kgs-link-policy">今使っているKGSの番号とPINで連携します。これまでの獲得額も反映されます。連携後は別のアカウントに変更できません。</p>
+          <label htmlFor="kgs-link-cohort">入学年・期生<select id="kgs-link-cohort" value={cohortCode} onChange={e=>setCohortCode(e.target.value)} disabled={busy} required><option value="202511">2025年度入学・11期生</option><option value="202612">2026年度入学・12期生</option></select></label><div className="kgs-link-fields">
+            <label htmlFor="kgs-attendance-number">KGSの番号
               <input id="kgs-attendance-number" name="attendanceNumber" type="text" inputMode="numeric" autoComplete="off" pattern="[0-9]{1,2}" maxLength={2} required value={attendanceNumber} onChange={(event) => setAttendanceNumber(event.target.value)} disabled={busy} aria-describedby="kgs-link-policy" />
             </label>
-            <label htmlFor="kgs-pin">KGS11thのPIN（4桁）
+            <label htmlFor="kgs-pin">KGSのPIN（4桁）
               <input id="kgs-pin" name="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4}" maxLength={4} required value={pin} onChange={(event) => setPin(event.target.value)} disabled={busy} />
             </label>
           </div>

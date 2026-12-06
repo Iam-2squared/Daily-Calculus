@@ -103,8 +103,8 @@ export class KgsIntegration {
       throw new IntegrationError(503, "連携先に接続できません。時間をおいてお試しください。");
     }
   }
-  async login(attendanceNumber: string, pin: string): Promise<string> {
-    const value = await this.call("identity", "login", { attendanceNumber, pin });
+  async login(attendanceNumber: string, pin: string,cohortCode?: string): Promise<string> {
+    const value = await this.call("identity", "login", { attendanceNumber, pin,...(cohortCode?{cohortCode}:{}) });
     if (!value || typeof value !== "object" || !("token" in value) ||
       typeof value.token !== "string" || !TOKEN.test(value.token) ||
       !("member" in value) || !member(value.member)) {

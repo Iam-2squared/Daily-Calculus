@@ -62,10 +62,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
-  authKgs: (attendanceNumber: string, pin: string) =>
+  authKgs: (attendanceNumber: string, pin: string, cohortCode?: string) =>
     request<{ user: User }>("/api/auth/kgs", {
       method: "POST",
-      body: JSON.stringify({ attendanceNumber, pin }),
+      body: JSON.stringify({ attendanceNumber, pin,...(cohortCode?{cohortCode}:{}) }),
     }),
   logout: () =>
     request<{ success: boolean; accountDeleted: boolean }>("/api/auth/logout", {
@@ -113,10 +113,10 @@ export const api = {
   rankings: (period: "all" | "week") =>
     request<Leaderboard>(`/api/rankings?period=${period}`),
   kgsLink: () => requestKgs("/api/kgs-link"),
-  linkKgs: (attendanceNumber: string, pin: string) =>
+  linkKgs: (attendanceNumber: string, pin: string, cohortCode?: string) =>
     requestKgs("/api/kgs-link", {
       method: "POST",
-      body: JSON.stringify({ attendanceNumber, pin }),
+      body: JSON.stringify({ attendanceNumber, pin,...(cohortCode?{cohortCode}:{}) }),
     }),
   syncKgs: () =>
     requestKgs("/api/kgs-link/sync", {
