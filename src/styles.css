@@ -2565,7 +2565,7 @@ svg {
   gap: 14px;
 }
 .today-record-section {
-  margin-top: 32px;
+  margin-top: 20px;
 }
 .today-record-section .calendar-detail-layout {
   margin-top: 0;
@@ -2599,6 +2599,6 @@ svg {
     width: 100%;
   }
   .today-record-section {
-    margin-top: 28px;
+    margin-top: 16px;
   }
 }
