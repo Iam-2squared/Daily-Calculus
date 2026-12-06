@@ -213,7 +213,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
   app.post("/api/kgs-link", async (req, res) => {
     const user = requireLinkedSession(res);
     if (!user || !requireLinkOrigin(req, res)) return;
-    if (!validLinkQuery(req, "kgs-link") || !(exactKeys(req.body, ["attendanceNumber", "pin"]) || exactKeys(req.body, ["attendanceNumber", "pin","cohortCode"]) && ["202511","202612"].includes(req.body.cohortCode)) ||
+    if (!validLinkQuery(req, "kgs-link") || !(exactKeys(req.body, ["attendanceNumber", "pin"]) || exactKeys(req.body, ["attendanceNumber", "pin","cohortCode"]) && typeof req.body.cohortCode==="string" && ["202511","202612"].includes(req.body.cohortCode)) ||
       typeof req.body.attendanceNumber !== "string" || !/^(?:[1-9]|[1-3][0-9]|40|99)$/.test(req.body.attendanceNumber) ||
       typeof req.body.pin !== "string" || !/^\d{4}$/.test(req.body.pin))
       return void res.status(400).json({ error: "出席番号と数字4桁の本人用暗証番号を入力してください。" });
@@ -223,7 +223,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
     let proof: string | undefined;
     let status;
     try {
-      proof = await integration.login(req.body.attendanceNumber, req.body.pin,req.body.cohortCode);
+      proof = await integration.login(req.body.attendanceNumber, req.body.pin,typeof req.body.cohortCode==="string"?req.body.cohortCode:undefined);
       // A logout/deletion while the remote PIN check was running must not bind
       // the stale Daily identity captured at the beginning of the request.
       if (!(await sessionStillCurrent(req, user)))
@@ -245,7 +245,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
   });
   app.post("/api/auth/kgs", async (req, res) => {
     if (!requireLinkOrigin(req, res)) return;
-    if (!validLinkQuery(req, "auth/kgs") || !(exactKeys(req.body, ["attendanceNumber", "pin"]) || exactKeys(req.body, ["attendanceNumber", "pin","cohortCode"]) && ["202511","202612"].includes(req.body.cohortCode)) ||
+    if (!validLinkQuery(req, "auth/kgs") || !(exactKeys(req.body, ["attendanceNumber", "pin"]) || exactKeys(req.body, ["attendanceNumber", "pin","cohortCode"]) && typeof req.body.cohortCode==="string" && ["202511","202612"].includes(req.body.cohortCode)) ||
       typeof req.body.attendanceNumber !== "string" || !/^(?:[1-9]|[1-3][0-9]|40|99)$/.test(req.body.attendanceNumber) ||
       typeof req.body.pin !== "string" || !/^\d{4}$/.test(req.body.pin))
       return void res.status(400).json({ error: "出席番号と4桁の本人用PINを入力してください。" });
@@ -254,7 +254,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
     let proof: string | undefined;
     let issued = false;
     try {
-      proof = await integration.login(req.body.attendanceNumber, req.body.pin,req.body.cohortCode);
+      proof = await integration.login(req.body.attendanceNumber, req.body.pin,typeof req.body.cohortCode==="string"?req.body.cohortCode:undefined);
       const id = await integration.linkedUser(proof);
       if (id === null) throw new IntegrationError(409, "未連携です。既存の微積アカウントでログインし、KGSと連携してください。");
       const [source] = await store.lifetimeTotals([id]);
