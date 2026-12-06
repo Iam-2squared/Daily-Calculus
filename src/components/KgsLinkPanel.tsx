@@ -64,7 +64,7 @@ export function KgsLinkPanel() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const number = Number(attendanceNumber);
-    if ((!Number.isInteger(number) || (number < 1 || number > 40) && number !== 99) || !/^\d{4}$/.test(pin)) {
+    if ((!Number.isInteger(number) || (number < 1 || number > (cohortCode==='202612'?42:40)) && !(cohortCode!=='202612'&&number===99)) || !/^\d{4}$/.test(pin)) {
       setError("KGSの番号と4桁のPINを入力してください。");
       return;
     }

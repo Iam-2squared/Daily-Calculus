@@ -214,7 +214,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
     const user = requireLinkedSession(res);
     if (!user || !requireLinkOrigin(req, res)) return;
     if (!validLinkQuery(req, "kgs-link") || !(exactKeys(req.body, ["attendanceNumber", "pin"]) || exactKeys(req.body, ["attendanceNumber", "pin","cohortCode"]) && typeof req.body.cohortCode==="string" && ["202511","202612"].includes(req.body.cohortCode)) ||
-      typeof req.body.attendanceNumber !== "string" || !/^(?:[1-9]|[1-3][0-9]|40|99)$/.test(req.body.attendanceNumber) ||
+      typeof req.body.attendanceNumber !== "string" || !(req.body.cohortCode==='202612'?/^(?:[1-9]|[1-3][0-9]|4[0-2])$/:/^(?:[1-9]|[1-3][0-9]|40|99)$/).test(req.body.attendanceNumber) ||
       typeof req.body.pin !== "string" || !/^\d{4}$/.test(req.body.pin))
       return void res.status(400).json({ error: "出席番号と数字4桁の本人用暗証番号を入力してください。" });
     if (!(await store.consumeLimit(`kgs-link-ip:${clientIp(req)}`, 30, now().getTime())) ||
@@ -246,7 +246,7 @@ export function createAppWithStore(store: Store, options: Options = {}) {
   app.post("/api/auth/kgs", async (req, res) => {
     if (!requireLinkOrigin(req, res)) return;
     if (!validLinkQuery(req, "auth/kgs") || !(exactKeys(req.body, ["attendanceNumber", "pin"]) || exactKeys(req.body, ["attendanceNumber", "pin","cohortCode"]) && typeof req.body.cohortCode==="string" && ["202511","202612"].includes(req.body.cohortCode)) ||
-      typeof req.body.attendanceNumber !== "string" || !/^(?:[1-9]|[1-3][0-9]|40|99)$/.test(req.body.attendanceNumber) ||
+      typeof req.body.attendanceNumber !== "string" || !(req.body.cohortCode==='202612'?/^(?:[1-9]|[1-3][0-9]|4[0-2])$/:/^(?:[1-9]|[1-3][0-9]|40|99)$/).test(req.body.attendanceNumber) ||
       typeof req.body.pin !== "string" || !/^\d{4}$/.test(req.body.pin))
       return void res.status(400).json({ error: "出席番号と4桁の本人用PINを入力してください。" });
     if (!(await store.consumeLimit(`kgs-login-ip:${clientIp(req)}`, 30, now().getTime())))

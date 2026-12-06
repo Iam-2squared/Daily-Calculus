@@ -685,7 +685,7 @@ function AuthModal({
             minLength={mode === "kgs" ? 1 : 2}
             maxLength={mode === "kgs" ? 2 : 20}
             inputMode={mode === "kgs" ? "numeric" : undefined}
-            pattern={mode === "kgs" ? "(?:[1-9]|[1-3][0-9]|40|99)" : undefined}
+            pattern={mode === "kgs" ? (cohortCode==="202612"?"(?:[1-9]|[1-3][0-9]|4[0-2])":"(?:[1-9]|[1-3][0-9]|40|99)") : undefined}
             autoComplete="username"
             placeholder={mode === "kgs" ? "例：14" : "例：積分さん"}
           />
