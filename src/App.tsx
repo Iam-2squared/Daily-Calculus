@@ -10,7 +10,6 @@ import {
   CircleHelp,
   Clock3,
   Flame,
-  History,
   Leaf,
   LoaderCircle,
   Menu,
@@ -36,14 +35,13 @@ import { pointColor } from "./activityColors";
 import { formatPointIncome } from "../shared/currency";
 import {
   AccountView,
-  ArchiveView,
   CalendarView,
   KnowledgeView,
   RankingView,
 } from "./components/Views";
 
 type Page =
-  "today" | "knowledge" | "challenge" | "ranking" | "archive" | "account";
+  "today" | "knowledge" | "challenge" | "ranking" | "account";
 const NAV = [
   { id: "today", label: "今日の学習", icon: BookOpen },
   { id: "knowledge", label: "微積の基本知識", icon: Leaf },
@@ -53,21 +51,20 @@ const NAV = [
     icon: Target,
   },
   { id: "ranking", label: "ランキング", icon: Trophy },
-  { id: "archive", label: "過去問に挑戦", icon: History },
   { id: "account", label: "アカウント", icon: UserRound },
 ] as const;
+function pageFromHash(): Page {
+  const hash = location.hash.slice(1);
+  if (hash === "archive") return "challenge";
+  return NAV.some((n) => n.id === hash) ? (hash as Page) : "today";
+}
 const jstToday = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
 
 export default function App() {
-  const [page, setPage] = useState<Page>(() =>
-    NAV.some((n) => n.id === location.hash.slice(1))
-      ? (location.hash.slice(1) as Page)
-      : "today",
-  );
+  const [page, setPage] = useState<Page>(pageFromHash);
   const [user, setUser] = useState<User | null>(null);
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
-  const [problems, setProblems] = useState<Problem[]>([]);
   const [date, setDate] = useState(jstToday());
   const awardDay = useRef(date);
   const [loading, setLoading] = useState(true);
@@ -77,7 +74,6 @@ export default function App() {
     "logout" | "delete" | null
   >(null);
   const statsVersion = useRef(0);
-  const [activeProblem, setActiveProblem] = useState<Problem | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(
     () => matchMedia("(max-width: 700px)").matches,
@@ -121,15 +117,12 @@ export default function App() {
     setLoading(true);
     setError("");
     try {
-      const [daily, currentStats] = await Promise.all([
-        api.problems(),
-        api.stats(),
-      ]);
+      const currentStats = await api.stats();
       if (version !== statsVersion.current) return;
-      setProblems(daily.problems);
-      awardDay.current = daily.date;
-      setDate(daily.date);
-      if (version === statsVersion.current) setStats(currentStats);
+      const today = jstToday();
+      awardDay.current = today;
+      setDate(today);
+      setStats(currentStats);
     } catch (e) {
       setError(e instanceof Error ? e.message : "読み込みに失敗しました。");
     } finally {
@@ -147,12 +140,11 @@ export default function App() {
     void loadDaily();
   }, [loadDaily]);
   useEffect(() => {
-    const sync = () =>
-      setPage(
-        NAV.some((n) => n.id === location.hash.slice(1))
-          ? (location.hash.slice(1) as Page)
-          : "today",
-      );
+    const sync = () => {
+      if (location.hash === "#archive") history.replaceState(null, "", "#challenge");
+      setPage(pageFromHash());
+    };
+    sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
@@ -185,7 +177,6 @@ export default function App() {
     statsVersion.current++;
     setUser(null);
     setStats(EMPTY_STATS);
-    setActiveProblem(null);
     setAccountAction(null);
     setToast(
       "アカウントと学習記録を削除しました。連携済みの轟はKGS11thに残ります。",
@@ -239,7 +230,6 @@ export default function App() {
           },
     );
   }
-  const closeProblem = useCallback(() => setActiveProblem(null), []);
   const nav = NAV.find((n) => n.id === page) || NAV[0];
   return (
     <div className="app-shell">
@@ -357,9 +347,7 @@ export default function App() {
           )}
           {page === "today" && (
             <Dashboard
-              {...{ stats, problems, date, loading, error }}
-              onSolve={setActiveProblem}
-              onNavigate={navigate}
+              {...{ stats, date, loading, error }}
               onRetry={loadDaily}
             />
           )}
@@ -384,9 +372,6 @@ export default function App() {
               onAccount={() => setAuthOpen(true)}
               scoringPaused={stats.scoringPaused}
             />
-          )}
-          {page === "archive" && (
-            <ArchiveView stats={stats} onSolve={setActiveProblem} />
           )}
           {page === "account" && (
             <AccountView
@@ -430,7 +415,7 @@ export default function App() {
           </button>
         ))}
         <button
-          className={`mobile-bottom-link ${mobileOpen || page === "archive" || page === "account" ? "active" : ""}`}
+          className={`mobile-bottom-link ${mobileOpen || page === "account" ? "active" : ""}`}
           onClick={() => setMobileOpen(!mobileOpen)}
           aria-expanded={mobileOpen}
           aria-controls="main-sidebar"
@@ -454,34 +439,6 @@ export default function App() {
           onDeleted={accountDeleted}
         />
       )}
-      {activeProblem && (
-        <ProblemModal
-          key={`${date}:${user?.id ?? "guest"}:${activeProblem.id}`}
-          problem={activeProblem}
-          user={user}
-          isSolved={stats.solvedIds.includes(
-            activeProblem.rewardId ?? activeProblem.id,
-          )}
-          scoringStatus={stats.scoring}
-          scoringPaused={stats.scoringPaused}
-          scoringFrozenAt={stats.scoringFrozenAt}
-          wrongToday={stats.wrongTodayIds?.includes(
-            activeProblem.rewardId ?? activeProblem.id,
-          )}
-          attemptedToday={stats.attemptedTodayContentIds?.includes(
-            activeProblem.contentId ??
-              activeProblem.rewardId ??
-              activeProblem.id,
-          )}
-          onAnswerAccepted={recordAnswer}
-          onClose={closeProblem}
-          onComplete={refreshStats}
-          onAccount={() => {
-            setActiveProblem(null);
-            setAuthOpen(true);
-          }}
-        />
-      )}
       {toast && (
         <div className="toast" role="status">
           <CheckCircle2 size={18} />
@@ -494,29 +451,20 @@ export default function App() {
 
 function Dashboard({
   stats,
-  problems,
   date,
   loading,
   error,
-  onSolve,
-  onNavigate,
   onRetry,
 }: {
   stats: Stats;
-  problems: Problem[];
   date: string;
   loading: boolean;
   error: string;
-  onSolve: (p: Problem) => void;
-  onNavigate: (p: Page) => void;
   onRetry: () => void;
 }) {
   const todayActivity = stats.activity.find((a) => a.date === date);
   const todayPoints = todayActivity?.points ?? 0;
   const tier = pointColor(todayPoints);
-  const complete = problems.filter((p) =>
-    stats.solvedIds.includes(p.rewardId ?? p.id),
-  ).length;
   return (
     <div className="dashboard">
       <div className="stats-strip surface">
@@ -571,6 +519,19 @@ function Dashboard({
         paused={stats.scoringPaused}
         frozenAt={stats.scoringFrozenAt}
       />
+      {error ? (
+        <div className="surface error-state" role="alert">
+          <p>{error}</p>
+          <button className="button button-secondary" onClick={onRetry}>
+            再読み込み
+          </button>
+        </div>
+      ) : loading ? (
+        <div className="loading-state" role="status">
+          <LoaderCircle className="spin" size={22} />
+          学習記録を読み込み中
+        </div>
+      ) : null}
       <section className="today-record-section">
         <div className="section-heading">
           <div className="section-title">
@@ -579,111 +540,7 @@ function Dashboard({
         </div>
         <CalendarView stats={stats} embedded />
       </section>
-      <section className="daily-section" aria-label="日替わり問題">
-        {error ? (
-          <div className="surface error-state">
-            <p>{error}</p>
-            <button className="button button-secondary" onClick={onRetry}>
-              再読み込み
-            </button>
-          </div>
-        ) : loading ? (
-          <div className="loading-state">
-            <LoaderCircle className="spin" size={22} />
-            読み込み中
-          </div>
-        ) : (
-          <div className="problem-grid">
-            {problems.map((p) => {
-              const meta = LEVELS[p.level];
-              const done = stats.solvedIds.includes(p.rewardId ?? p.id);
-              const wrongToday = stats.wrongTodayIds?.includes(
-                p.rewardId ?? p.id,
-              );
-              const attemptedToday = stats.attemptedTodayContentIds?.includes(
-                p.contentId ?? p.rewardId ?? p.id,
-              );
-              return (
-                <button
-                  className={`problem-card ${p.level} ${done ? "solved" : ""}`}
-                  key={p.id}
-                  onClick={() => onSolve(p)}
-                >
-                  {p.dailyCategory && (
-                    <strong className="daily-category">
-                      {DAILY_CATEGORIES[p.dailyCategory]}
-                    </strong>
-                  )}
-                  <div className="problem-card-top">
-                    <span className="problem-level">
-                      <span className="level-dot" />
-                      <span>難易度：{meta.name}</span>
-                    </span>
-                    <span className="points-badge">
-                      {stats.scoringPaused ? (
-                        "加点停止中"
-                      ) : wrongToday ? (
-                        "今日は加点なし"
-                      ) : attemptedToday ? (
-                        "本日回答済み"
-                      ) : (
-                        <>
-                          +{formatPointIncome(meta.points)}
-                          <span> 轟</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <div className="problem-formula">
-                    <MathText display>
-                      {p.formula.split(String.raw`\quad`)[0]}
-                    </MathText>
-                  </div>
-                  <div className="problem-topic">{p.topic}</div>
-                  <h3>{p.title}</h3>
-                  <div className="problem-card-bottom">
-                    <span>
-                      {done ? (
-                        <>
-                          <Check size={14} />
-                          正解済み
-                        </>
-                      ) : (
-                        <>
-                          <Clock3 size={14} />
-                          目安 {p.estimatedMinutes} 分
-                        </>
-                      )}
-                    </span>
-                    <span className="problem-arrow">
-                      <ArrowRight size={18} />
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <div className="daily-caption">
-          <span>今日の正解 {complete} / 3 問</span>
-        </div>
-        <p className="daily-award-rule">
-          同じ内容の問題は、日本時間の1日につき最初の回答だけが加点判定の対象です。最初に間違えた問題は、その日は加点されません。
-        </p>
-      </section>
-      <div className="practice-entry surface">
-        <div>
-          <h2>追加の問題を解く</h2>
-          <p>難易度を選んで練習・タイムアタック</p>
-        </div>
-        <button
-          className="button button-primary"
-          onClick={() => onNavigate("challenge")}
-        >
-          挑戦する
-          <ArrowRight size={16} />
-        </button>
-      </div>
+
     </div>
   );
 }
