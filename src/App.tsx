@@ -56,14 +56,6 @@ const NAV = [
   { id: "archive", label: "過去問に挑戦", icon: History },
   { id: "account", label: "アカウント", icon: UserRound },
 ] as const;
-const todayLabel = (date: string) =>
-  new Intl.DateTimeFormat("ja-JP", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-    timeZone: "Asia/Tokyo",
-  }).format(new Date(`${date}T12:00:00+09:00`));
 const jstToday = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
 
@@ -527,12 +519,6 @@ function Dashboard({
   ).length;
   return (
     <div className="dashboard">
-      <header className="dashboard-heading">
-        <div>
-          <h1>今日の微積</h1>
-          <p className="dashboard-date">{todayLabel(date)}</p>
-        </div>
-      </header>
       <div className="stats-strip surface">
         <div className="stat-item">
           <span className="stat-icon">
@@ -585,13 +571,15 @@ function Dashboard({
         paused={stats.scoringPaused}
         frozenAt={stats.scoringFrozenAt}
       />
-      <section className="daily-section">
+      <section className="today-record-section">
         <div className="section-heading">
           <div className="section-title">
-            <h2>今日の3問</h2>
+            <h2>学習記録</h2>
           </div>
-          <span className="daily-update">毎日 0:00 更新（日本時間）</span>
         </div>
+        <CalendarView stats={stats} embedded />
+      </section>
+      <section className="daily-section" aria-label="日替わり問題">
         {error ? (
           <div className="surface error-state">
             <p>{error}</p>
@@ -696,14 +684,6 @@ function Dashboard({
           <ArrowRight size={16} />
         </button>
       </div>
-      <section className="today-record-section">
-        <div className="section-heading">
-          <div className="section-title">
-            <h2>学習記録</h2>
-          </div>
-        </div>
-        <CalendarView stats={stats} embedded />
-      </section>
     </div>
   );
 }
