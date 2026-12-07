@@ -63,6 +63,7 @@ export interface AnswerResult {
   explanation: string[];
   explanationFormulas: string[];
   pointsEarned: number;
+  creditSyncPending?: boolean;
   alreadySolved: boolean;
   scoring?: ScoringStatus;
   awardBlocked?: boolean;
