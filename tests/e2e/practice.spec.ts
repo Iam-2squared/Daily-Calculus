@@ -8,6 +8,7 @@ test("registration, saved points, calendar and ranking survive legacy session-on
   page.on("pageerror", (e) => errors.push(e.message));
   const username = `学習${Date.now()}`;
   await page.goto("/");
+  await page.getByRole("button", { name: "今日の3問", exact: true }).click();
   await expect(page.locator(".problem-card")).toHaveCount(3);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -32,6 +33,7 @@ test("registration, saved points, calendar and ranking survive legacy session-on
   await expect(page.locator(".stat-item").first()).toContainText("10,000轟");
   await page.reload();
   await expect(page.locator(".stat-item").first()).toContainText("10,000轟");
+  await page.getByRole("button", { name: "今日の3問", exact: true }).click();
   await page.locator(".problem-card.basic").click();
   await page.locator(".answer-choice").nth(problem.correctIndex).click();
   await page.getByRole("button", { name: "答えを確かめる" }).click();
@@ -79,6 +81,7 @@ test("mobile guest can navigate and practice without page overflow or points", a
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await page.getByRole("button", { name: "今日の3問", exact: true }).click();
   await expect(page.locator(".problem-card")).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
@@ -92,6 +95,7 @@ test("mobile guest can navigate and practice without page overflow or points", a
     .locator(".mobile-bottom-nav")
     .getByRole("button", { name: "今日の学習", exact: true })
     .click();
+  await page.getByRole("button", { name: "今日の3問", exact: true }).click();
   await page.locator(".problem-card").first().click();
   await page.getByRole("button", { name: "ヒントを見る" }).click();
   await expect(page.locator(".hint-box")).toBeVisible();

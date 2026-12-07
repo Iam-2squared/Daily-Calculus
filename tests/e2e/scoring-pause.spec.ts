@@ -165,6 +165,7 @@ test("global pause keeps fresh daily, practice and timed answers at zero with a 
       await context.request.get("/api/problems")
     ).json()) as { problems: Problem[] };
     const basic = daily.problems.find((problem) => problem.level === "basic")!;
+    await page.getByRole("button", { name: "今日の3問", exact: true }).click();
     await page.locator(".problem-card.basic").click();
     await expect(page.locator(".solver-points")).toHaveText("加点停止中");
     await assertPaused(

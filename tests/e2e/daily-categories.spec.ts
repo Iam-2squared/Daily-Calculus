@@ -100,6 +100,7 @@ test("daily category order and difficulty labels fit every rotation at 320px and
     for (let offset = 0; offset < 6; offset++) {
       date = `2026-11-${String(7 + offset).padStart(2, "0")}`;
       await page.goto("/");
+      await page.getByRole("button", { name: "今日の3問", exact: true }).click();
       await assertDailyCards(page, getProblems(date));
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -143,6 +144,7 @@ test("solving the three daily categories earns nine points once and persists aft
     "applied",
     "basic",
   ]);
+  await page.getByRole("button", { name: "今日の3問", exact: true }).click();
   await assertDailyCards(page, daily.problems);
 
   let points = 0;
@@ -190,6 +192,7 @@ test("solving the three daily categories earns nine points once and persists aft
 
   await page.reload();
   await expect(page.locator(".stat-item").first()).toContainText("90,000轟");
+  await page.getByRole("button", { name: "今日の3問", exact: true }).click();
   await expect(page.locator(".problem-card.solved")).toHaveCount(3);
   await expect(page.locator(".calendar-day.has-points")).toHaveCount(1);
   await expect(page.locator(".calendar-day.has-points")).toContainText("9万轟");

@@ -105,6 +105,7 @@ test("a wrong answer earns nothing that day while the same archived question can
     const canonicalId = problem.rewardId ?? problem.id;
     const contentId = (problem as Problem & { contentId: string }).contentId;
     expect(contentId).toMatch(/^[0-9a-f]{64}$/);
+    await page.getByRole("button", { name: "今日の3問", exact: true }).click();
     const card = page.locator(".problem-card.basic");
     await card.click();
     const wrong = await answerDaily(page, problem, false);

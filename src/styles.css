@@ -2602,3 +2602,30 @@ svg {
     margin-top: 16px;
   }
 }
+
+/* Daily questions are intentionally collapsed until the learner opens them. */
+.dashboard .daily-toggle {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
+  font-size: 14px;
+}
+.dashboard .daily-toggle > svg:last-child {
+  position: absolute;
+  right: 16px;
+  transition: transform 0.15s ease;
+}
+.dashboard .daily-toggle > svg.is-expanded {
+  transform: rotate(180deg);
+}
+#daily-problems-panel[hidden] { display: none; }
+#daily-problems-panel > .daily-section { margin-top: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .daily-toggle > svg:last-child { transition: none; }
+}

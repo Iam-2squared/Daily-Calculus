@@ -78,7 +78,11 @@ async function answer(
   correct: boolean,
   daily = false,
 ) {
-  if (daily) await page.locator(`.problem-card.${problem.level}`).click();
+  if (daily) {
+    const toggle = page.getByRole("button", { name: "今日の3問", exact: true });
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    await page.locator(`.problem-card.${problem.level}`).click();
+  }
   const container = daily
     ? page.getByRole("dialog")
     : page.locator(".challenge-problem");
