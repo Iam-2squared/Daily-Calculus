@@ -2602,3 +2602,8 @@ svg {
     margin-top: 16px;
   }
 }
+
+/* Reward recovery guidance: use the existing application's surface palette. */
+.reward-session-note{padding:1rem;margin:0 0 1rem;display:grid;gap:.65rem;text-align:left}
+.reward-session-note p{margin:0;line-height:1.7;font-size:.9rem}
+.reward-session-note .button{justify-self:start;max-width:100%;white-space:normal}

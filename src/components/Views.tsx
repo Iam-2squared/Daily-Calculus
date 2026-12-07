@@ -881,7 +881,7 @@ export function AccountView({
           <div className="account-removal-notice" role="note">
             <AlertTriangle size={18} aria-hidden="true" />
             <p>
-              ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGS11thに残ります。削除後は元に戻せません。
+              ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGSに残ります。削除後は元に戻せません。
             </p>
           </div>
           <button className="button button-primary" onClick={onAccount}>
@@ -926,7 +926,7 @@ export function AccountView({
           >
             <AlertTriangle size={18} aria-hidden="true" />
             <p>
-              ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGS11thに残ります。削除後は元に戻せません。
+              ログアウトすると、今日の微積のアカウント・学習記録が削除されます。連携済みの轟と連携履歴はKGSに残ります。削除後は元に戻せません。
             </p>
           </div>
           <KgsLinkPanel key={user.id} />
@@ -993,7 +993,7 @@ export function AccountView({
             <div>
               <h2 id="account-delete-heading">アカウントの削除</h2>
               <p id="account-delete-description">
-                今日の微積のアカウント・学習記録を削除します。連携済みの轟と連携履歴はKGS11thに残ります。削除後は元に戻せません。
+                今日の微積のアカウント・学習記録を削除します。連携済みの轟と連携履歴はKGSに残ります。削除後は元に戻せません。
               </p>
             </div>
             <button

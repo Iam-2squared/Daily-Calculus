@@ -815,6 +815,7 @@ export function ChallengeView({
                   {result.pointsEarned > 0 && !currentPaused && (
                     <span>+{formatPointIncome(result.pointsEarned)} 轟</span>
                   )}
+                  {result.correct&&!user&&<span>0轟（ゲスト）</span>}
                   {!result.correct && (
                     <p>
                       正解は {String.fromCharCode(65 + result.correctIndex)}{" "}
@@ -837,6 +838,8 @@ export function ChallengeView({
                     awardUnavailable={result.awardUnavailable}
                   />
                 )}
+                {result.correct&&!user&&<div className="reward-session-note" role="note"><p>ゲストのため轟は保存されません。ログイン後の回答から獲得できます。</p><button type="button" className="button button-secondary" onClick={onAccount}>ログインして轟を獲得 <ArrowRight size={15}/></button></div>}
+                {user&&result.pointsEarned>0&&result.creditSyncPending&&<p className="challenge-rule">獲得額は保存済みです。KGS連携の反映を確認するにはアカウント画面を開いてください。</p>}
                 {result.alreadySolved && (
                   <p className="challenge-rule">
                     学習記録では正解済みの問題です。

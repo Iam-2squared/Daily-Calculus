@@ -70,6 +70,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
+  const [sessionIssue,setSessionIssue]=useState(false);
+  const [sessionReady,setSessionReady]=useState(false);
   const [accountAction, setAccountAction] = useState<
     "logout" | "delete" | null
   >(null);
@@ -129,16 +131,20 @@ export default function App() {
       setLoading(false);
     }
   }, []);
+  const restoreSession=useCallback(async()=>{
+    const version=statsVersion.current;
+    try{
+      const s=await api.session();
+      if(version!==statsVersion.current)return;
+      setUser(s.user);setSessionIssue(false);setSessionReady(true);
+    }catch{
+      if(version===statsVersion.current){setSessionIssue(true);setSessionReady(true);}
+    }
+  },[]);
   useEffect(() => {
-    const version = statsVersion.current;
-    api
-      .session()
-      .then((s) => {
-        if (version === statsVersion.current) setUser(s.user);
-      })
-      .catch(() => {});
+    void restoreSession();
     void loadDaily();
-  }, [loadDaily]);
+  }, [loadDaily,restoreSession]);
   useEffect(() => {
     const sync = () => {
       if (location.hash === "#archive") history.replaceState(null, "", "#challenge");
@@ -167,7 +173,7 @@ export default function App() {
   }
   async function authenticated(next: User) {
     statsVersion.current++;
-    setUser(next);
+    setUser(next);setSessionIssue(false);setSessionReady(true);
     setAuthOpen(false);
     await refreshStats();
     setToast("ログインしました。");
@@ -339,6 +345,8 @@ export default function App() {
           </div>
         </header>
         <main className="main-content">
+          {sessionReady&&sessionIssue&&<section className="surface reward-session-note" role="alert"><p>ログイン状態を確認できません。轟の記録を確認するには接続を再試行してください。</p><button className="button button-secondary" onClick={()=>{void restoreSession();void loadDaily();}}>再読み込み</button></section>}
+          {sessionReady&&!sessionIssue&&!user&&page==="today"&&<section className="surface reward-session-note"><strong>轟・学習記録を保存する</strong><p>現在はゲストです。過去の記録と獲得した轟を確認するには、登録済みのアカウントでログインしてください。</p><button className="button button-primary" onClick={()=>setAuthOpen(true)}>ログイン <ArrowRight size={16}/></button></section>}
           {page !== "today" && page !== "challenge" && (
             <ScoringNotice
               paused={stats.scoringPaused}
@@ -725,7 +733,7 @@ function AuthModal({
           </button>
         </form>
         <p className="auth-bottom-note">
-          {mode === "kgs" ? "KGS連携済みの微積アカウントでログインします。" : mode === "register"
+          {mode === "kgs" ? "KGS連携済みの微積アカウントでログインします。未連携の場合は、既存の微積アカウントでログインして「アカウント」から連携してください。" : mode === "register"
             ? "ユーザーネームとパスワードは大切に保管してください。"
             : "登録済みのアカウントでログインします。"}
         </p>
